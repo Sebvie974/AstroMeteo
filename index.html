@@ -1477,15 +1477,17 @@
   const URL_JSON_AROME = "./arome-reunion-grille.json";
   let signatureJsonInitiale = null;
   let dateRunArome = null;
+  let libelleSource = "Run AROME";
 
-  function afficherAgeRun(isoDate) {
+  function afficherAgeRun(isoOuDate, libelle = "Run AROME") {
     const el = document.getElementById("badge-run-info");
-    if (!el || !isoDate) return;
+    if (!el || !isoOuDate) return;
 
-    const d = new Date(isoDate);
+    const d = new Date(isoOuDate);
     if (isNaN(d.getTime())) return;
 
     dateRunArome = d;
+    libelleSource = libelle;
     const diffMin = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
     const h = Math.floor(diffMin / 60);
     const m = diffMin % 60;
@@ -1500,7 +1502,7 @@
       minute: "2-digit"
     });
 
-    el.innerHTML = `🕒 Run AROME : <strong>${dateFormatee}</strong> (il y a ${ageTexte})`;
+    el.innerHTML = `🕒 ${libelle} : <strong>${dateFormatee}</strong> (il y a ${ageTexte})`;
   }
 
   async function verifierMiseAJourJson(estInitial = false) {
@@ -1509,22 +1511,27 @@
       const resp = await fetch(urlAntiCache, { cache: "no-store" });
       if (!resp.ok) return;
 
-      const nouvelleSignature =
-        resp.headers.get("etag") ||
-        resp.headers.get("last-modified") ||
-        "";
+      const lastModified = resp.headers.get("last-modified");
+      const etag = resp.headers.get("etag");
+      const nouvelleSignature = etag || lastModified || "";
 
       const data = await resp.json();
+
+      // 1) On cherche la date du run dans le JSON
       const isoRun =
         data.reference_time ||
+        data.ref_time ||
         data.run ||
         data.date_run ||
         data.updated_at ||
-        (Array.isArray(data.heures) && data.heures[0]) ||
+        (data.meta && data.meta.reference_time) ||
         null;
 
-      if (isoRun) {
-        afficherAgeRun(isoRun);
+      if (isoRun && !isNaN(new Date(isoRun).getTime())) {
+        afficherAgeRun(isoRun, "Run AROME");
+      } else if (lastModified && !isNaN(new Date(lastModified).getTime())) {
+        // 2) Filet de sécurité : heure exacte de mise en ligne du JSON sur GitHub
+        afficherAgeRun(lastModified, "MàJ données");
       }
 
       const empreinte = nouvelleSignature || String(isoRun || "");
@@ -1553,7 +1560,7 @@
 
   // Met à jour le texte "il y a XhXX" chaque minute
   setInterval(() => {
-    if (dateRunArome) afficherAgeRun(dateRunArome.toISOString());
+    if (dateRunArome) afficherAgeRun(dateRunArome.toISOString(), libelleSource);
   }, 60 * 1000);
 </script>
 </body>
