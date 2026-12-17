@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Planificateur Astro, AROME & Windy - La Réunion</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 20px; max-width: 1000px; margin: auto; }
+    h1 { color: #38bdf8; font-size: 1.5rem; margin-bottom: 15px; }
+    h2 { color: #e2e8f0; font-size: 1.1rem; margin: 0 0 12px 0; }
+    
+    /* Panneaux */
+    .panel { background: #1e293b; border: 1px solid #334155; padding: 15px; border-radius: 10px; margin-bottom: 15px; }
+    .spot-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .panel label { font-size: 0.9rem; color: #94a3b8; display: flex; align-items: center; gap: 6px; }
+    .panel select, .panel input { background: #0f172a; border: 1px solid #475569; color: #f8fafc; padding: 7px 10px; border-radius: 6px; font-size: 0.95rem; }
+    .panel select { min-width: 230px; font-weight: bold; color: #38bdf8; }
+    .panel input[type="number"] { width: 100px; }
+    .panel input[type="text"] { width: 155px; }
+    
+    button { background: #0284c7; color: white; border: none; padding: 8px 13px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
+    button:hover { background: #0369a1; }
+    button.btn-windy { background: #d97706; }
+    button.btn-windy:hover { background: #b45309; }
+    button.btn-sec { background: #334155; }
+    button.btn-sec:hover { background: #475569; }
+    button.btn-save { background: #16a34a; }
+    button.btn-save:hover { background: #15803d; }
+    button.btn-del { background: #dc2626; }
+    button.btn-del:hover { background: #b91c1c; }
+
+    /* Cartes des 3 prochaines nuits */
+    .nights-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 15px; margin-bottom: 15px; }
+    .night-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 15px; border-top: 4px solid #38bdf8; }
+    .night-title { font-weight: bold; font-size: 1.05rem; color: #38bdf8; margin-bottom: 10px; text-transform: capitalize; }
+    .night-line { font-size: 0.9rem; color: #cbd5e1; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .night-badge { margin-top: 10px; padding: 7px 10px; background: #0f172a; border-radius: 6px; font-size: 0.85rem; color: #e2e8f0; }
+
+    /* Tableau AROME avec 1re colonne figée */
+    .arome-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .arome-meta { font-size: 0.82rem; color: #94a3b8; margin-bottom: 10px; }
+    .arome-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #334155; border-radius: 8px; background: #0f172a; }
+    .arome-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 0.82rem; color: #e2e8f0; }
+    .arome-table th, .arome-table td { padding: 8px 10px; text-align: center; border-bottom: 1px solid #1e293b; border-right: 1px solid #1e293b; white-space: nowrap; }
+    .arome-table tr:last-child th, .arome-table tr:last-child td { border-bottom: none; }
+    .arome-table thead th { background: #1e293b; color: #38bdf8; font-weight: 700; position: sticky; top: 0; z-index: 2; }
+    /* Colonne d'en-tête figée à gauche */
+    .arome-table .sticky-col { position: sticky; left: 0; z-index: 3; background: #1e293b; color: #cbd5e1; font-weight: 600; text-align: left; border-right: 2px solid #475569; min-width: 145px; }
+    .arome-table thead .sticky-col { z-index: 4; color: #f8fafc; }
+    /* Alertes visuelles buée (écart < 2°C) */
+    .cell-dew-alert { background: rgba(239, 68, 68, 0.25) !important; color: #fecaca !important; font-weight: 700; }
+    .cell-dew-warn { background: rgba(234, 179, 8, 0.18) !important; color: #fde68a !important; font-weight: 600; }
+    .col-dew-alert-head { border-top: 3px solid #ef4444 !important; background: #2b141a !important; }
+    .cell-rain { color: #60a5fa; font-weight: 600; }
+    .arome-sub { font-size: 0.72rem; color: #94a3b8; font-weight: normal; }
+
+    /* Frise chronologique de la nuit */
+    .timeline-track { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+    .tl-slot { flex: 1; min-width: 75px; background: #0f172a; border-radius: 8px; padding: 8px 6px; text-align: center; color: #f8fafc; border-top: 5px solid #22c55e; }
+    .tl-slot.moon-up { border-top-color: #eab308; }
+    .tl-slot.moon-bright { border-top-color: #ef4444; }
+    .tl-day { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; }
+    .tl-hour { font-weight: bold; font-size: 0.95rem; margin: 3px 0; }
+    .tl-info { font-size: 0.78rem; color: #cbd5e1; }
+
+    /* Conteneur carte Windy intégrée */
+    .windy-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .windy-layers { display: flex; flex-wrap: wrap; gap: 8px; }
+    .windy-frame-box { width: 100%; height: 480px; border-radius: 8px; overflow: hidden; border: 1px solid #475569; background: #0f172a; }
+    iframe { width: 100%; height: 100%; border: none; }
+  </style>
+</head>
+<body>
+
+  <h1>🔭 Planificateur Astro, AROME & Carte Windy</h1>
+
+  <!-- ========================================== -->
+  <!-- BLOC HTML 1 : GESTION DES SPOTS FAVORIS    -->
+  <!-- ========================================== -->
+  <div class="panel">
+    <div class="spot-row">
+      <label>📍 Spot actif :
+        <select id="select-spot" onchange="changerDeSpot()"></select>
+      </label>
+      <button class="btn-windy" onclick="ouvrirWindyPleinEcran()">🌪️ Ouvrir Windy Premium</button>
+      <button class="btn-del" onclick="supprimerSpotActuel()" title="Supprimer ce spot">🗑️</button>
+    </div>
+
+    <div class="spot-row" style="border-top: 1px solid #334155; padding-top: 10px; margin-top: 10px;">
+      <label>Nom : <input type="text" id="input-nom" placeholder="Ex: Mon Jardin"></label>
+      <label>Lat : <input type="number" id="input-lat" step="0.0001" placeholder="-21.3700"></label>
+      <label>Lon : <input type="number" id="input-lon" step="0.0001" placeholder="55.6100"></label>
+      <button class="btn-sec" onclick="detecterPositionGPS()">📍 GPS actuel</button>
+      <button class="btn-save" onclick="enregistrerNouveauSpot()">💾 Enregistrer</button>
+      <button class="btn-sec" onclick="exporterSpotsJSON()" title="Sauvegarder la liste">📤 Exporter</button>
+      <button class="btn-sec" onclick="document.getElementById('import-file').click()" title="Restaurer une liste">📥 Importer</button>
+      <input type="file" id="import-file" accept=".json" style="display:none" onchange="importerSpotsJSON(event)">
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- BLOC HTML 2 : ÉPHÉMÉRIDES 3 PROCHAINES NUITS -->
+  <!-- ========================================== -->
+  <div id="cartes-nuits" class="nights-grid"></div>
+
+  <!-- ========================================== -->
+  <!-- BLOC HTML 3 : DONNÉES LOCALES AROME (JSON) -->
+  <!-- ========================================== -->
+  <div class="panel">
+    <div class="arome-header">
+      <h2>📡 Prévisions locales Météo-France (AROME-OM-INDIEN)</h2>
+      <div>
+        <button class="btn-save" onclick="document.getElementById('arome-file').click()">📂 Charger arome.json</button>
+        <input type="file" id="arome-file" accept=".json" style="display:none" onchange="chargerAromeDepuisFichier(event)">
+      </div>
+    </div>
+    <div id="arome-meta" class="arome-meta">Clique sur « Charger arome.json » si le navigateur bloque la lecture locale automatique.</div>
+
+    <!-- Météogramme interactif -->
+    <div id="meteogramme-container" style="display:none; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:12px; margin-bottom:12px; height:280px;">
+      <canvas id="canvas-meteogramme"></canvas>
+    </div>
+
+    <div id="arome-track" class="arome-track"></div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- BLOC HTML 4 : FRISE LUNE & NUIT NOIRE      -->
+  <!-- ========================================== -->
+  <div class="panel">
+    <h2>⏱️ Créneaux de nuit noire à venir (Soleil &lt; -18°) & Présence de la Lune</h2>
+    <div id="frise-horaire" class="timeline-track"></div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- BLOC HTML 5 : CARTE WINDY INTERACTIVE      -->
+  <!-- ========================================== -->
+  <div class="panel">
+    <div class="windy-header">
+      <h2>🗺️ Carte Windy en direct sur le spot</h2>
+      <div class="windy-layers">
+        <button class="btn-sec" onclick="changerCalqueWindy('clouds')">☁️ Nuages</button>
+        <button class="btn-sec" onclick="changerCalqueWindy('satellite')">🛰️ Satellite (Direct)</button>
+        <button class="btn-sec" onclick="changerCalqueWindy('wind')">💨 Vent / Rafales</button>
+        <button class="btn-sec" onclick="changerCalqueWindy('dewpoint')">💧 Point de rosée</button>
+      </div>
+    </div>
+    <div class="windy-frame-box">
+      <iframe id="iframe-windy" src="" loading="lazy"></iframe>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // BLOC JS 1 : GESTION DES SPOTS & SAUVEGARDE
+    // ==========================================
+    const SPOTS_PAR_DEFAUT = [
+      { nom: "Saint-Joseph (Défaut)", lat: -21.3700, lon: 55.6100 },
+      { nom: "Le Maïdo (2200m)", lat: -21.0695, lon: 55.3878 },
+      { nom: "Plaine des Sables (2260m)", lat: -21.2294, lon: 55.6561 }
+    ];
+
+    let listeSpots = JSON.parse(localStorage.getItem('astro_spots_list')) || SPOTS_PAR_DEFAUT;
+    let indexSpotActif = parseInt(localStorage.getItem('astro_spot_index')) || 0;
+    if (indexSpotActif >= listeSpots.length) indexSpotActif = 0;
+
+    let LATITUDE = listeSpots[indexSpotActif].lat;
+    let LONGITUDE = listeSpots[indexSpotActif].lon;
+    let calqueActif = 'satellite';
+
+    function actualiserMenuSpots() {
+      const select = document.getElementById('select-spot');
+      select.innerHTML = '';
+
+      listeSpots.forEach((spot, index) => {
+        const option = document.createElement('option');
+        option.value = index;
+        option.textContent = `${spot.nom} (${spot.lat}, ${spot.lon})`;
+        if (index === indexSpotActif) option.selected = true;
+        select.appendChild(option);
+      });
+
+      const spotCourant = listeSpots[indexSpotActif];
+      document.getElementById('input-nom').value = spotCourant.nom;
+      document.getElementById('input-lat').value = spotCourant.lat;
+      document.getElementById('input-lon').value = spotCourant.lon;
+    }
+
+    function changerDeSpot() {
+      const select = document.getElementById('select-spot');
+      indexSpotActif = parseInt(select.value);
+      localStorage.setItem('astro_spot_index', indexSpotActif);
+      LATITUDE = listeSpots[indexSpotActif].lat;
+      LONGITUDE = listeSpots[indexSpotActif].lon;
+      actualiserMenuSpots();
+      genererEphemeridesEtFrise();
+      actualiserCarteWindy();
+      if (grilleAromeGlobale) {
+        afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+      }
+    }
+
+    function enregistrerNouveauSpot() {
+      const nom = document.getElementById('input-nom').value.trim();
+      const lat = parseFloat(document.getElementById('input-lat').value);
+      const lon = parseFloat(document.getElementById('input-lon').value);
+
+      if (!nom || isNaN(lat) || isNaN(lon)) {
+        alert("Merci de renseigner un nom et des coordonnées GPS valides.");
+        return;
+      }
+
+      const indexExistant = listeSpots.findIndex(s => s.nom.toLowerCase() === nom.toLowerCase());
+      if (indexExistant !== -1) {
+        listeSpots[indexExistant] = { nom, lat, lon };
+        indexSpotActif = indexExistant;
+      } else {
+        listeSpots.push({ nom, lat, lon });
+        indexSpotActif = listeSpots.length - 1;
+      }
+
+      localStorage.setItem('astro_spots_list', JSON.stringify(listeSpots));
+      localStorage.setItem('astro_spot_index', indexSpotActif);
+      LATITUDE = lat;
+      LONGITUDE = lon;
+      actualiserMenuSpots();
+      genererEphemeridesEtFrise();
+      actualiserCarteWindy();
+      if (grilleAromeGlobale) {
+        afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+      }
+    }
+
+    function supprimerSpotActuel() {
+      if (listeSpots.length <= 1) {
+        alert("Tu dois conserver au moins un spot dans la liste.");
+        return;
+      }
+      if (confirm(`Supprimer le spot "${listeSpots[indexSpotActif].nom}" ?`)) {
+        listeSpots.splice(indexSpotActif, 1);
+        indexSpotActif = 0;
+        localStorage.setItem('astro_spots_list', JSON.stringify(listeSpots));
+        localStorage.setItem('astro_spot_index', 0);
+        LATITUDE = listeSpots[0].lat;
+        LONGITUDE = listeSpots[0].lon;
+        actualiserMenuSpots();
+        genererEphemeridesEtFrise();
+        actualiserCarteWindy();
+        if (grilleAromeGlobale) {
+          afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+        }
+      }
+    }
+
+    function detecterPositionGPS() {
+      if (!navigator.geolocation) {
+        alert("La géolocalisation n'est pas supportée.");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('input-nom').value = "Ma position GPS";
+          document.getElementById('input-lat').value = pos.coords.latitude.toFixed(4);
+          document.getElementById('input-lon').value = pos.coords.longitude.toFixed(4);
+        },
+        (err) => alert("Erreur GPS : " + err.message)
+      );
+    }
+
+    function exporterSpotsJSON() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(listeSpots, null, 2));
+      const a = document.createElement('a');
+      a.setAttribute("href", dataStr);
+      a.setAttribute("download", "spots-astro-reunion.json");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function importerSpotsJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported) && imported.length > 0 && imported[0].lat) {
+            listeSpots = imported;
+            indexSpotActif = 0;
+            localStorage.setItem('astro_spots_list', JSON.stringify(listeSpots));
+            localStorage.setItem('astro_spot_index', 0);
+            LATITUDE = listeSpots[0].lat;
+            LONGITUDE = listeSpots[0].lon;
+            actualiserMenuSpots();
+            genererEphemeridesEtFrise();
+            actualiserCarteWindy();
+            if (grilleAromeGlobale) {
+              afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+            }
+            alert("Liste de spots importée avec succès !");
+          } else {
+            alert("Format de fichier JSON invalide.");
+          }
+        } catch (err) {
+          alert("Erreur de lecture du fichier : " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ==========================================
+    // BLOC JS 2 : AFFICHAGE DES DONNÉES AROME + GRILLE + MÉTÉOGRAMME
+    // ==========================================
+    let graphiqueMeteogramme = null;
+    let grilleAromeGlobale = null;
+
+    function trouverIndexPlusProche(tableau, cible) {
+      let meilleurIdx = 0;
+      let diffMin = Math.abs(tableau[0] - cible);
+      for (let i = 1; i < tableau.length; i++) {
+        const diff = Math.abs(tableau[i] - cible);
+        if (diff < diffMin) {
+          diffMin = diff;
+          meilleurIdx = i;
+        }
+      }
+      return meilleurIdx;
+    }
+
+    function degresVersCardinal(deg) {
+      if (deg === null || deg === undefined || isNaN(deg)) return '';
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+      const idx = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+      return dirs[idx];
+    }
+
+    function extrairePrevisionsPourSpot(grilleJson, lat, lon) {
+      const iLat = trouverIndexPlusProche(grilleJson.lats, lat);
+      const iLon = trouverIndexPlusProche(grilleJson.lons, lon);
+      const arr = (val, dec = 1) => (val !== null && val !== undefined && !isNaN(val)) ? Number(Number(val).toFixed(dec)) : null;
+      
+
+      const previsions = grilleJson.heures.map(h => {
+        const temp = h.g.t ? arr(h.g.t[iLat][iLon], 1) : null;
+        const hum = h.g.h ? arr(h.g.h[iLat][iLon], 0) : null;
+        const rosee = h.g.td ? arr(h.g.td[iLat][iLon], 1) : null;
+        const vent = h.g.v ? arr(h.g.v[iLat][iLon], 1) : null;
+        const ventDir = h.g.wdir ? arr(h.g.wdir[iLat][iLon], 0) : undefined;
+        const rafales = h.g.raf ? arr(h.g.raf[iLat][iLon], 1) : undefined;
+        const pluie = h.g.p ? arr(h.g.p[iLat][iLon], 1) : undefined;
+        const nuages = h.g.n ? arr(h.g.n[iLat][iLon], 0) : undefined;
+        const ecart = (temp !== null && rosee !== null) ? arr(temp - rosee, 1) : null;
+        const nuagesBas = h.g.nb ? arr(h.g.nb[iLat][iLon], 0) : undefined;
+        const nuagesMoy = h.g.nm ? arr(h.g.nm[iLat][iLon], 0) : undefined;
+        const nuagesHauts = h.g.nh ? arr(h.g.nh[iLat][iLon], 0) : undefined;
+
+        return {
+          echeance_index: h.idx,
+          date_heure_utc: h.dt,
+          temp_c: temp,
+          humidite_pct: hum,
+          point_rosee_c: rosee,
+          ecart_rosee_c: ecart,
+          vent_kmh: vent,
+          vent_dir: ventDir,
+          rafales_kmh: rafales,
+          pluie_mm: pluie,
+          nuages_total_pct: nuages,
+          nuages_bas_pct: nuagesBas,
+          nuages_moy_pct: nuagesMoy,
+          nuages_hauts_pct: nuagesHauts,
+        };
+      });
+
+      return {
+        modele: grilleJson.modele,
+        run_reference: grilleJson.run_reference,
+        spot: { lat: grilleJson.lats[iLat], lon: grilleJson.lons[iLon] },
+        previsions
+      };
+    }
+
+    function dessinerMeteogramme(data) {
+      const container = document.getElementById('meteogramme-container');
+      const canvas = document.getElementById('canvas-meteogramme');
+      if (!data || !Array.isArray(data.previsions) || data.previsions.length === 0) {
+        container.style.display = 'none';
+        return;
+      }
+
+      container.style.display = 'block';
+
+      const labels = [];
+      const timestampsMs = [];
+      const temps = [];
+      const rosees = [];
+      const vents = [];
+      const nuages = [];
+      const pluies = [];
+      let aDesNuages = false;
+      let aDeLaPluie = false;
+
+      data.previsions.forEach((p, idx) => {
+        if (p.date_heure_utc) {
+          const dt = new Date(p.date_heure_utc);
+          timestampsMs.push(dt.getTime());
+          const jour = dt.toLocaleDateString('fr-FR', { timeZone: 'Indian/Reunion', weekday: 'short', day: 'numeric' });
+          const heure = dt.toLocaleTimeString('fr-FR', { timeZone: 'Indian/Reunion', hour: '2-digit' }).replace(':', 'h');
+          labels.push(`${jour} ${heure}`);
+        } else {
+          timestampsMs.push(null);
+          labels.push(`+${p.echeance_index ?? idx}h`);
+        }
+
+        temps.push(p.temp_c ?? null);
+        rosees.push(p.point_rosee_c ?? null);
+        vents.push(p.vent_kmh ?? null);
+
+        if (p.nuages_total_pct !== undefined && p.nuages_total_pct !== null) {
+          aDesNuages = true;
+          nuages.push(p.nuages_total_pct);
+        } else {
+          nuages.push(null);
+        }
+
+        if (p.pluie_mm !== undefined && p.pluie_mm !== null) {
+          if (p.pluie_mm > 0) aDeLaPluie = true;
+          pluies.push(p.pluie_mm);
+        } else {
+          pluies.push(null);
+        }
+      });
+
+      const pluginHeureActuelle = {
+        id: 'ligneHeureActuelle',
+        afterDraw(chart) {
+          if (timestampsMs.length < 2 || timestampsMs[0] === null) return;
+          const maintenantMs = Date.now();
+          if (maintenantMs < timestampsMs[0] || maintenantMs > timestampsMs[timestampsMs.length - 1]) return;
+
+          const xScale = chart.scales.x;
+          const yScale = chart.scales.yTemp;
+          const ctx = chart.ctx;
+
+          let indexFraction = 0;
+          for (let i = 0; i < timestampsMs.length - 1; i++) {
+            if (maintenantMs >= timestampsMs[i] && maintenantMs <= timestampsMs[i + 1]) {
+              indexFraction = i + (maintenantMs - timestampsMs[i]) / (timestampsMs[i + 1] - timestampsMs[i]);
+              break;
+            }
+          }
+
+          const xPos = xScale.getPixelForValue(Math.floor(indexFraction))
+            + (xScale.getPixelForValue(Math.ceil(indexFraction)) - xScale.getPixelForValue(Math.floor(indexFraction)))
+            * (indexFraction - Math.floor(indexFraction));
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.moveTo(xPos, yScale.top);
+          ctx.lineTo(xPos, yScale.bottom);
+          ctx.stroke();
+
+          ctx.setLineDash([]);
+          const heureActuelleStr = new Date(maintenantMs).toLocaleTimeString('fr-FR', {
+            timeZone: 'Indian/Reunion',
+            hour: '2-digit',
+            minute: '2-digit'
+          }).replace(':', 'h');
+          const texteBadge = ` ${heureActuelleStr} `;
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          const textWidth = ctx.measureText(texteBadge).width;
+          const badgeX = Math.max(chart.chartArea.left, Math.min(xPos - textWidth / 2, chart.chartArea.right - textWidth));
+          const badgeY = yScale.top + 2;
+
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(badgeX, badgeY, textWidth, 15);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(texteBadge, badgeX, badgeY + 7.5);
+          ctx.restore();
+        }
+      };
+
+      const datasets = [
+        {
+          label: 'Température (°C)',
+          data: temps,
+          borderColor: '#f97316',
+          backgroundColor: 'rgba(249, 115, 22, 0.15)',
+          yAxisID: 'yTemp',
+          tension: 0.35,
+          borderWidth: 2,
+          pointRadius: 2
+        },
+        {
+          label: 'Point de rosée (°C)',
+          data: rosees,
+          borderColor: '#38bdf8',
+          backgroundColor: 'rgba(56, 189, 248, 0.15)',
+          borderDash: [5, 5],
+          yAxisID: 'yTemp',
+          tension: 0.35,
+          borderWidth: 2,
+          pointRadius: 2
+        },
+        {
+          label: 'Vent (km/h)',
+          data: vents,
+          borderColor: '#22c55e',
+          backgroundColor: 'rgba(34, 197, 94, 0.15)',
+          yAxisID: 'yVent',
+          tension: 0.35,
+          borderWidth: 2,
+          pointRadius: 2
+        }
+      ];
+
+      if (aDesNuages) {
+        datasets.push({
+          type: 'bar',
+          label: 'Nuages (%)',
+          data: nuages,
+          backgroundColor: 'rgba(148, 163, 184, 0.28)',
+          yAxisID: 'yPct',
+          borderRadius: 3
+        });
+      }
+
+      if (aDeLaPluie) {
+        datasets.push({
+          type: 'bar',
+          label: 'Pluie (mm/h)',
+          data: pluies,
+          backgroundColor: 'rgba(59, 130, 246, 0.7)',
+          yAxisID: 'yPluie',
+          borderRadius: 3
+        });
+      }
+
+      if (graphiqueMeteogramme) {
+        graphiqueMeteogramme.destroy();
+      }
+
+      graphiqueMeteogramme = new Chart(canvas, {
+        type: 'line',
+        data: { labels, datasets },
+        plugins: [pluginHeureActuelle],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: { color: '#e2e8f0', boxWidth: 14, font: { size: 11 } }
+            },
+            tooltip: {
+              backgroundColor: '#1e293b',
+              titleColor: '#38bdf8',
+              bodyColor: '#f8fafc',
+              borderColor: '#475569',
+              borderWidth: 1
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#94a3b8', maxRotation: 45, minRotation: 0, font: { size: 10 } },
+              grid: { color: 'rgba(51, 65, 85, 0.5)' }
+            },
+            yTemp: {
+              type: 'linear',
+              position: 'left',
+              title: { display: true, text: '°C', color: '#f97316', font: { size: 11 } },
+              ticks: { color: '#cbd5e1', font: { size: 10 } },
+              grid: { color: 'rgba(51, 65, 85, 0.5)' }
+            },
+            yVent: {
+              type: 'linear',
+              position: 'right',
+              min: 0,
+              title: { display: true, text: 'km/h', color: '#22c55e', font: { size: 11 } },
+              ticks: { color: '#86efac', font: { size: 10 } },
+              grid: { drawOnChartArea: false }
+            },
+            ...(aDesNuages ? {
+              yPct: {
+                type: 'linear',
+                position: 'right',
+                min: 0,
+                max: 100,
+                display: false,
+                grid: { drawOnChartArea: false }
+              }
+            } : {}),
+            ...(aDeLaPluie ? {
+              yPluie: {
+                type: 'linear',
+                position: 'left',
+                min: 0,
+                suggestedMax: 5,
+                display: false,
+                grid: { drawOnChartArea: false }
+              }
+            } : {})
+          }
+        }
+      });
+    }
+
+    function afficherDonneesArome(data) {
+      const metaEl = document.getElementById('arome-meta');
+      const trackEl = document.getElementById('arome-track');
+      trackEl.innerHTML = '';
+
+      if (!data || !Array.isArray(data.previsions) || data.previsions.length === 0) {
+        metaEl.textContent = "Aucune prévision trouvée dans le fichier JSON.";
+        return;
+      }
+
+      const dateRun = data.run_reference
+        ? new Date(data.run_reference).toLocaleString('fr-FR', { timeZone: 'Indian/Reunion', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        : 'inconnue';
+      metaEl.innerHTML = `Modèle : <b>${data.modele || 'AROME-OM-INDIEN'}</b> | Run du : <b>${dateRun} (Réunion)</b> | Point grille : ${data.spot?.lat ?? '-'}, ${data.spot?.lon ?? '-'}`;
+
+      dessinerMeteogramme(data);
+
+      const prevs = data.previsions;
+      const aDetailNuages = prevs.some(p => p.nuages_bas_pct !== undefined || p.nuages_moy_pct !== undefined || p.nuages_hauts_pct !== undefined);
+      const aPluie = prevs.some(p => p.pluie_mm !== undefined && p.pluie_mm !== null);
+      const aDir = prevs.some(p => p.vent_dir !== undefined && p.vent_dir !== null);
+      const aRaf = prevs.some(p => p.rafales_kmh !== undefined && p.rafales_kmh !== null);
+
+      // Recherche de la colonne correspondant à l'heure actuelle
+      const maintenantMs = Date.now();
+      let indexHeureActuelle = -1;
+      let diffMin = Infinity;
+      prevs.forEach((p, idx) => {
+        if (p.date_heure_utc) {
+          const diff = Math.abs(new Date(p.date_heure_utc).getTime() - maintenantMs);
+          if (diff < diffMin) {
+            diffMin = diff;
+            indexHeureActuelle = idx;
+          }
+        }
+      });
+
+      // En-têtes des colonnes (heures locales)
+      let headCells = `<th class="sticky-col">Paramètre</th>`;
+      prevs.forEach((p, idx) => {
+        const isAlert = (p.ecart_rosee_c !== undefined && p.ecart_rosee_c !== null && p.ecart_rosee_c < 2.0);
+        const isNow = (idx === indexHeureActuelle && diffMin < 3600000); // Moins d'1h d'écart
+        let labelHeure = `+${p.echeance_index ?? idx}h`;
+        if (p.date_heure_utc) {
+          const dt = new Date(p.date_heure_utc);
+          const jour = dt.toLocaleDateString('fr-FR', { timeZone: 'Indian/Reunion', weekday: 'short', day: 'numeric' });
+          const heure = dt.toLocaleTimeString('fr-FR', { timeZone: 'Indian/Reunion', hour: '2-digit' }).replace(':', 'h');
+          labelHeure = `<div class="arome-sub" style="text-transform:capitalize;">${jour}</div>${heure}`;
+        }
+        const idAttr = isNow ? `id="col-heure-actuelle"` : '';
+        const styleNow = isNow ? `style="border-bottom: 3px solid #38bdf8;"` : '';
+        headCells += `<th ${idAttr} class="${isAlert ? 'col-dew-alert-head' : ''}" ${styleNow}>${labelHeure}</th>`;
+      });
+
+      // Construction des lignes
+      let rows = '';
+      rows += `<tr><td class="sticky-col">🌡️ Température</td>${prevs.map(p => `<td>${p.temp_c ?? '--'}°C</td>`).join('')}</tr>`;
+      rows += `<tr><td class="sticky-col">💧 Humidité</td>${prevs.map(p => `<td>${p.humidite_pct ?? '--'}%</td>`).join('')}</tr>`;
+      rows += `<tr><td class="sticky-col">🫧 Point de rosée</td>${prevs.map(p => `<td>${p.point_rosee_c ?? '--'}°C</td>`).join('')}</tr>`;
+
+      // Ligne Écart buée avec alerte rouge si < 2°C
+      rows += `<tr><td class="sticky-col">⚠️ Écart buée (T - Td)</td>${prevs.map(p => {
+        const e = p.ecart_rosee_c;
+        if (e === undefined || e === null) return `<td>--</td>`;
+        if (e < 2.0) return `<td class="cell-dew-alert">${e}°C<div class="arome-sub" style="color:#fca5a5;">Buée !</div></td>`;
+        if (e <= 3.0) return `<td class="cell-dew-warn">${e}°C</td>`;
+        return `<td>${e}°C</td>`;
+      }).join('')}</tr>`;
+
+      rows += `<tr><td class="sticky-col">💨 Vent moyen</td>${prevs.map(p => `<td>${p.vent_kmh ?? '--'} km/h</td>`).join('')}</tr>`;
+      if (aDir) {
+        rows += `<tr><td class="sticky-col">🧭 Direction vent</td>${prevs.map(p => {
+          if (p.vent_dir === undefined || p.vent_dir === null) return `<td>--</td>`;
+          return `<td>${degresVersCardinal(p.vent_dir)} <span class="arome-sub">(${p.vent_dir}°)</span></td>`;
+        }).join('')}</tr>`;
+      }
+      if (aRaf) {
+        rows += `<tr><td class="sticky-col">🌬️ Rafales</td>${prevs.map(p => `<td>${p.rafales_kmh !== undefined && p.rafales_kmh !== null ? p.rafales_kmh + ' km/h' : '--'}</td>`).join('')}</tr>`;
+      }
+      rows += `<tr><td class="sticky-col">☁️ Nuages totaux</td>${prevs.map(p => `<td>${p.nuages_total_pct !== undefined && p.nuages_total_pct !== null ? p.nuages_total_pct + '%' : '--'}</td>`).join('')}</tr>`;
+      if (aDetailNuages) {
+        rows += `<tr><td class="sticky-col">☁️ Nuages bas</td>${prevs.map(p => `<td>${p.nuages_bas_pct !== undefined && p.nuages_bas_pct !== null ? p.nuages_bas_pct + '%' : '--'}</td>`).join('')}</tr>`;
+        rows += `<tr><td class="sticky-col">🌥️ Nuages moyens</td>${prevs.map(p => `<td>${p.nuages_moy_pct !== undefined && p.nuages_moy_pct !== null ? p.nuages_moy_pct + '%' : '--'}</td>`).join('')}</tr>`;
+        rows += `<tr><td class="sticky-col">🌫️ Nuages hauts</td>${prevs.map(p => `<td>${p.nuages_hauts_pct !== undefined && p.nuages_hauts_pct !== null ? p.nuages_hauts_pct + '%' : '--'}</td>`).join('')}</tr>`;
+      }
+      if (aPluie) {
+        rows += `<tr><td class="sticky-col">🌧️ Pluie (mm/h)</td>${prevs.map(p => {
+          const val = p.pluie_mm;
+          if (val === undefined || val === null) return `<td>--</td>`;
+          return `<td class="${val > 0 ? 'cell-rain' : ''}">${val} mm</td>`;
+        }).join('')}</tr>`;
+      }
+
+      trackEl.innerHTML = `
+        <div class="arome-table-wrap" id="arome-table-wrap">
+          <table class="arome-table">
+            <thead><tr>${headCells}</tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+
+      // Défilement automatique vers la colonne de l'heure actuelle
+      const wrap = document.getElementById('arome-table-wrap');
+      const colNow = document.getElementById('col-heure-actuelle');
+      if (wrap && colNow) {
+        const stickyCol = wrap.querySelector('.sticky-col');
+        const largeurSticky = stickyCol ? stickyCol.offsetWidth : 145;
+        // On place la colonne actuelle juste à droite de la colonne figée (avec un petit décalage de confort)
+        wrap.scrollLeft = Math.max(0, colNow.offsetLeft - largeurSticky - 10);
+      }
+    }
+
+    function chargerAromeDepuisFichier(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (data.lats && data.lons && data.heures) {
+            grilleAromeGlobale = data;
+            afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+          } else {
+            grilleAromeGlobale = null;
+            afficherDonneesArome(data);
+          }
+        } catch (err) {
+          alert("Erreur de lecture du fichier JSON : " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function tenterChargementAutoArome() {
+      fetch('./arome-reunion-grille.json')
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+        .then(data => {
+          grilleAromeGlobale = data;
+          afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+        })
+        .catch(() => {
+          fetch('./arome.json')
+            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+            .then(data => afficherDonneesArome(data))
+            .catch(() => {});
+        });
+    }
+
+    // ==========================================
+    // BLOC JS 3 : ÉPHÉMÉRIDES & FRISE HORAIRE
+    // ==========================================
+    function formatHeure(dateObj) {
+      return dateObj ? dateObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+    }
+
+    function genererEphemeridesEtFrise() {
+      const cartesContainer = document.getElementById('cartes-nuits');
+      const friseContainer = document.getElementById('frise-horaire');
+      cartesContainer.innerHTML = '';
+      friseContainer.innerHTML = '';
+
+      const maintenant = new Date();
+
+      for (let j = 0; j < 3; j++) {
+        const soir = new Date(maintenant);
+        soir.setDate(maintenant.getDate() + j);
+        soir.setHours(12, 0, 0, 0);
+
+        const matinSuivant = new Date(soir);
+        matinSuivant.setDate(soir.getDate() + 1);
+
+        const sunSoir = SunCalc.getTimes(soir, LATITUDE, LONGITUDE);
+        const sunMatin = SunCalc.getTimes(matinSuivant, LATITUDE, LONGITUDE);
+
+        const illum = SunCalc.getMoonIllumination(soir);
+        const pourcentageLune = Math.round(illum.fraction * 100);
+        const moonSoir = SunCalc.getMoonTimes(soir, LATITUDE, LONGITUDE);
+        const moonMatin = SunCalc.getMoonTimes(matinSuivant, LATITUDE, LONGITUDE);
+
+        let filtreConseil = '';
+        if (pourcentageLune <= 25) {
+          filtreConseil = '🟢 RGB / Galaxies idéal (Lune discrète)';
+        } else if (pourcentageLune <= 60) {
+          filtreConseil = '🟡 Dual-Band conseillé quand la Lune est levée';
+        } else {
+          filtreConseil = '🔴 Dual-Band obligatoire (Lune très lumineuse)';
+        }
+
+        const titreNuit = soir.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+        cartesContainer.innerHTML += `
+          <div class="night-card">
+            <div class="night-title">📅 Nuit du ${titreNuit}</div>
+            <div class="night-line"><span>🔭 Installation (Crépuscule -12°) :</span> <b>${formatHeure(sunSoir.nauticalDusk)}</b></div>
+            <div class="night-line"><span>🌌 Début nuit noire (-18°) :</span> <b>${formatHeure(sunSoir.night)}</b></div>
+            <div class="night-line"><span>🌅 Fin nuit noire (-18°) :</span> <b>${formatHeure(sunMatin.nightEnd)}</b></div>
+            <div class="night-line" style="margin-top:8px; padding-top:8px; border-top:1px solid #334155;">
+              <span>🌙 Illumination Lune :</span> <b>${pourcentageLune}%</b>
+            </div>
+            <div class="night-line"><span>⬆️ Lever / ⬇️ Coucher :</span> <b>${formatHeure(moonSoir.rise)} / ${formatHeure(moonMatin.set || moonSoir.set)}</b></div>
+            <div class="night-badge">${filtreConseil}</div>
+          </div>
+        `;
+      }
+
+      const debutHeure = new Date();
+      debutHeure.setMinutes(0, 0, 0);
+
+      for (let hOffset = 0; hOffset < 48; hOffset++) {
+        const dateCréneau = new Date(debutHeure.getTime() + hOffset * 3600 * 1000);
+        const posSoleil = SunCalc.getPosition(dateCréneau, LATITUDE, LONGITUDE);
+        const altSoleilDeg = posSoleil.altitude * (180 / Math.PI);
+
+        if (altSoleilDeg <= -18) {
+          const posLune = SunCalc.getMoonPosition(dateCréneau, LATITUDE, LONGITUDE);
+          const altLuneDeg = Math.round(posLune.altitude * (180 / Math.PI));
+          const illum = Math.round(SunCalc.getMoonIllumination(dateCréneau).fraction * 100);
+
+          let classeSlot = '';
+          let texteLune = '🌑 Couchée';
+
+          if (altLuneDeg > 0) {
+            texteLune = `🌕 ${altLuneDeg}° (${illum}%)`;
+            classeSlot = illum > 50 ? 'moon-bright' : 'moon-up';
+          }
+
+          const jourCourt = dateCréneau.toLocaleDateString('fr-FR', { weekday: 'short' });
+          const heureStr = String(dateCréneau.getHours()).padStart(2, '0') + 'h';
+
+          friseContainer.innerHTML += `
+            <div class="tl-slot ${classeSlot}">
+              <div class="tl-day">${jourCourt}</div>
+              <div class="tl-hour">${heureStr}</div>
+              <div class="tl-info">${texteLune}</div>
+            </div>
+          `;
+        }
+      }
+    }
+
+    // ==========================================
+    // BLOC JS 4 : GESTION DE LA CARTE WINDY
+    // ==========================================
+    function actualiserCarteWindy() {
+      const iframe = document.getElementById('iframe-windy');
+      iframe.src = `https://embed.windy.com/embed2.html?lat=${LATITUDE}&lon=${LONGITUDE}&detailLat=${LATITUDE}&detailLon=${LONGITUDE}&width=950&height=480&zoom=10&level=surface&overlay=${calqueActif}&product=ecmwf&menu=&message=true&marker=true&calendar=now&pressure=&type=map&location=coordinates&detail=true&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1`;
+    }
+
+    function changerCalqueWindy(nouveauCalque) {
+      calqueActif = nouveauCalque;
+      actualiserCarteWindy();
+    }
+
+    function ouvrirWindyPleinEcran() {
+      const urlWindy = `https://www.windy.com/?${LATITUDE},${LONGITUDE},11`;
+      window.open(urlWindy, '_blank');
+    }
+
+    // Lancement initial
+    actualiserMenuSpots();
+    genererEphemeridesEtFrise();
+    actualiserCarteWindy();
+    tenterChargementAutoArome();
+  </script>
+</body>
+</html>
