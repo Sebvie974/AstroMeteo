@@ -272,17 +272,18 @@
     /* ==========================================
        MODE NUIT ASTRO (VISION NOCTURNE ROUGE)
        ========================================== */
+    .top-bar-mode-nuit {
+      display: flex;
+      justify-content: flex-end;
+      width: 100%;
+      margin-bottom: 6px;
+    }
+
     .btn-mode-nuit {
-      position: fixed !important;
-      top: 10px !important;
-      right: 10px !important;
-      left: auto !important;
-      bottom: auto !important;
+      position: static !important;
       width: auto !important;
-      min-width: 0 !important;
-      max-width: none !important;
+      min-width: 112px !important; /* Largeur fixe : ne bouge pas entre "Mode Nuit" et "Mode Jour" */
       flex: none !important;
-      z-index: 9999 !important;
       background: #1e293b;
       color: #f8fafc;
       border: 1px solid #475569;
@@ -292,13 +293,13 @@
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap !important;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      text-align: center !important;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
     }
 
     body.mode-nuit-astro {
       background-color: #050000 !important;
       color: #ef4444 !important;
-      /* Filtre magique : passe toute l'interface, les icônes et le météogramme en rouge sombre */
       filter: sepia(100%) hue-rotate(-52deg) saturate(450%) brightness(0.62) contrast(1.15);
     }
 
@@ -341,9 +342,11 @@
 <body>
 
   <h1>🔭 Planificateur Astro, AROME & Carte Windy</h1>
+  <div class="top-bar-mode-nuit">
   <button type="button" id="btn-mode-nuit" class="btn-mode-nuit" onclick="basculerModeNuit()">
-  🌙 Mode Nuit
+    🌙 Mode Nuit
   </button>
+</div>
 
   <!-- ========================================== -->
   <!-- BLOC HTML 1 : GESTION DES SPOTS FAVORIS    -->
