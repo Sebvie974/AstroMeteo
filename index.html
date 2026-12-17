@@ -74,50 +74,106 @@
     /* ==========================================
        ADAPTATION SMARTPHONE (MOBILE RESPONSIVE)
        ========================================== */
+    .tabs-jours-mobile {
+      display: none;
+    }
+
     @media (max-width: 640px) {
-      /* Marges globales plus compactes pour gagner de la largeur */
       body {
         padding: 8px !important;
         font-size: 14px;
       }
 
-      /* Cartes/sections moins épaisses */
-      .card, section, .panel {
+      .card, section, .panel, .controls {
         padding: 12px !important;
         margin-bottom: 12px !important;
         border-radius: 10px !important;
       }
 
-      /* En-tête AROME et boutons empilés proprement */
-      .arome-header {
-        flex-direction: column;
+      /* Alignement propre des zones Spot / Nom / Lat / Lon */
+      .spot-row, .control-group, .coords-row, .input-group, .form-row {
+        display: flex !important;
+        flex-direction: column !important;
         align-items: stretch !important;
-        gap: 8px;
+        gap: 6px !important;
+        width: 100% !important;
       }
 
-      .arome-header button,
-      .arome-header label,
+      /* Empêche "Nom :" / "Lat :" / "Lon :" de casser sur 2 lignes */
+      label {
+        display: block !important;
+        white-space: nowrap !important;
+        font-size: 0.85rem !important;
+        color: #94a3b8 !important;
+        margin-bottom: 2px !important;
+        text-align: left !important;
+      }
+
       select,
       input[type="text"],
       input[type="number"] {
         width: 100% !important;
-        box-sizing: border-box;
-        font-size: 16px !important; /* Évite le zoom automatique sur iPhone/Android */
-        padding: 10px !important;
+        box-sizing: border-box !important;
+        font-size: 16px !important; /* Évite le zoom auto mobile */
+        padding: 10px 12px !important;
+        margin: 0 !important;
       }
 
-      .arome-meta {
-        font-size: 0.75rem !important;
-        line-height: 1.4;
+      /* Boutons d'actions alignés proprement */
+      .btn-row, .actions-row {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
       }
 
-      /* Météogramme légèrement plus compact en hauteur pour tout voir sans trop scroller */
+      /* Barre d'onglets pour les 3 jours (visible uniquement sur smartphone) */
+      .tabs-jours-mobile {
+        display: flex !important;
+        gap: 6px;
+        margin-bottom: 10px;
+        width: 100%;
+      }
+
+      .tab-jour-btn {
+        flex: 1;
+        padding: 10px 6px;
+        background: #1e293b;
+        color: #94a3b8;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-align: center;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tab-jour-btn.active {
+        background: #0284c7;
+        color: #ffffff;
+        border-color: #38bdf8;
+      }
+
+      /* Sur mobile, on n'affiche que la carte du jour sélectionné */
+      .nights-grid > .night-card,
+      #nights-container > div {
+        display: none !important;
+      }
+
+      .nights-grid > .night-card.active-tab,
+      #nights-container > div.active-tab {
+        display: block !important;
+      }
+
+      /* Météogramme plus compact */
       #meteogramme-container {
         height: 240px !important;
         padding: 4px !important;
       }
 
-      /* Tableau AROME ultra compact sur mobile */
+      /* Tableau AROME compact */
       .arome-table {
         font-size: 0.74rem !important;
       }
@@ -127,7 +183,6 @@
         padding: 6px 7px !important;
       }
 
-      /* Colonne figée réduite pour laisser plus de place aux heures */
       .arome-table .sticky-col {
         min-width: 112px !important;
         max-width: 112px !important;
@@ -140,7 +195,6 @@
         font-size: 0.66rem !important;
       }
 
-      /* Défilement tactile fluide sur iOS / Android */
       .arome-table-wrap {
         -webkit-overflow-scrolling: touch;
       }
@@ -962,6 +1016,71 @@
     genererEphemeridesEtFrise();
     actualiserCarteWindy();
     tenterChargementAutoArome();
+
+    // ==========================================
+    // ONGLETS DES 3 JOURS (SMARTPHONE)
+    // ==========================================
+    function initialiserOngletsJoursMobile() {
+      const container = document.getElementById('nights-container') || document.querySelector('.nights-grid');
+      if (!container) return;
+
+      const cartes = Array.from(container.children).filter(el => el.tagName === 'DIV');
+      if (cartes.length === 0) return;
+
+      // Supprime l'ancienne barre d'onglets si elle existe déjà (ex: changement de spot)
+      const ancienneBarre = document.getElementById('tabs-jours-mobile');
+      if (ancienneBarre) ancienneBarre.remove();
+
+      const barreOnglets = document.createElement('div');
+      barreOnglets.id = 'tabs-jours-mobile';
+      barreOnglets.className = 'tabs-jours-mobile';
+
+      cartes.forEach((carte, idx) => {
+        // Récupère un titre court depuis le titre de la carte
+        const titreEl = carte.querySelector('h2, h3, .night-title');
+        let label = `Jour ${idx + 1}`;
+        if (titreEl) {
+          const texte = titreEl.textContent.replace(/[^\p{L}\p{N}\s]/gu, '').trim();
+          const mots = texte.split(/\s+/);
+          // Ex: "Nuit Du Jeudi 17 Décembre" -> "Jeu. 17"
+          const idxNum = mots.findIndex(m => /^\d+$/.test(m));
+          if (idxNum > 0) {
+            const jourNom = mots[idxNum - 1].slice(0, 3);
+            label = `${jourNom}. ${mots[idxNum]}`;
+          }
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tab-jour-btn' + (idx === 0 ? ' active' : '');
+        btn.textContent = label;
+
+        btn.addEventListener('click', () => {
+          barreOnglets.querySelectorAll('.tab-jour-btn').forEach(b => b.classList.remove('active'));
+          cartes.forEach(c => c.classList.remove('active-tab'));
+          btn.classList.add('active');
+          carte.classList.add('active-tab');
+        });
+
+        barreOnglets.appendChild(btn);
+        if (idx === 0) carte.classList.add('active-tab');
+        else carte.classList.remove('active-tab');
+      });
+
+      container.parentNode.insertBefore(barreOnglets, container);
+    }
+
+    // Relance automatiquement les onglets dès que les éphémérides sont régénérées
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(initialiserOngletsJoursMobile, 150);
+    });
+    if (typeof genererEphemeridesEtFrise === 'function') {
+      const _oldGen = genererEphemeridesEtFrise;
+      genererEphemeridesEtFrise = function() {
+        _oldGen.apply(this, arguments);
+        setTimeout(initialiserOngletsJoursMobile, 50);
+      };
+    }
   </script>
 </body>
 </html>
