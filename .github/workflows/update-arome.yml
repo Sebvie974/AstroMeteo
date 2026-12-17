@@ -1,0 +1,43 @@
+name: Mise à jour AROME-OM Réunion
+
+on:
+  schedule:
+    # Lance automatiquement toutes les 6 heures (en UTC : 01h, 07h, 13h, 19h UTC = 05h, 11h, 17h, 23h Réunion)
+    - cron: '0 1,7,13,19 * * *'
+  # Permet aussi de le lancer à la main en un clic depuis l'onglet Actions
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-meteo:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer les fichiers du dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python et les bibliothèques météo (eccodes + cfgrib)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeccodes-dev libeccodes-tools
+          python3 -m pip install --upgrade pip
+          pip install requests numpy xarray cfgrib eccodes
+
+      - name: Lancer extraire_arome.py
+        env:
+          METEOFRANCE_API_KEY: ${{ secrets.METEOFRANCE_API_KEY }}
+        run: python3 extraire_arome.py
+
+      - name: Enregistrer le nouveau arome-reunion-grille.json dans le dépôt
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add arome-reunion-grille.json
+          if git diff --staged --quiet; then
+            echo "Aucun changement dans le JSON."
+          else
+            git commit -m "Mise à jour auto AROME-OM ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi
