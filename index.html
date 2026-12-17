@@ -1474,7 +1474,7 @@
   // ==========================================
   // ÂGE DU RUN & DÉTECTION AUTO DE MISE À JOUR
   // ==========================================
-  const URL_JSON_AROME = "./arome-reunion-grille.json"; // <-- Vérifie le nom exact de ton fichier JSON
+  const URL_JSON_AROME = "./arome-reunion-grille.json";
   let signatureJsonInitiale = null;
   let dateRunArome = null;
 
@@ -1505,24 +1505,22 @@
 
   async function verifierMiseAJourJson(estInitial = false) {
     try {
-      // On ajoute ?t=... pour contourner le cache du navigateur
       const urlAntiCache = `${URL_JSON_AROME}?t=${Date.now()}`;
       const resp = await fetch(urlAntiCache, { cache: "no-store" });
       if (!resp.ok) return;
 
-      // Signature basée sur l'en-tête Last-Modified ou ETag (très léger)
       const nouvelleSignature =
         resp.headers.get("etag") ||
         resp.headers.get("last-modified") ||
         "";
 
       const data = await resp.json();
-      // Adapte ici si la clé de date dans ton JSON a un autre nom (ex: reference_time, run, date_run)
       const isoRun =
         data.reference_time ||
         data.run ||
         data.date_run ||
         data.updated_at ||
+        (Array.isArray(data.heures) && data.heures[0]) ||
         null;
 
       if (isoRun) {
