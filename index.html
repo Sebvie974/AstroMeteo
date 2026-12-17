@@ -1248,7 +1248,7 @@
     })();
 
     // ==========================================
-    // RÉSUMÉ INTELLIGENT DES PRÉVISIONS ASTRO (AVEC CRÉNEAUX)
+    // RÉSUMÉ INTELLIGENT DES PRÉVISIONS ASTRO (HEURES À VENIR + CRÉNEAUX)
     // ==========================================
     function genererResumeAstro() {
       const box = document.getElementById('resume-ia-box');
@@ -1261,10 +1261,24 @@
       }
 
       const data = extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE);
-      const prevs = data.previsions || [];
+      const maintenantMs = Date.now();
+      // Marge de 30 min pour garder l'heure en cours sans remonter dans le passé
+      const seuilMs = maintenantMs - 30 * 60 * 1000;
 
-      // On analyse en priorité les prochaines heures de nuit (19h -> 05h heure Réunion)
-      let heuresNuit = prevs.filter(p => {
+      // Ne garde que les prévisions à venir à partir de maintenant
+      const prevsFutures = (data.previsions || []).filter(p => {
+        if (!p.date_heure_utc) return true;
+        return new Date(p.date_heure_utc).getTime() >= seuilMs;
+      });
+
+      if (prevsFutures.length === 0) {
+        box.style.display = 'block';
+        box.innerHTML = "⚠️ Toutes les échéances de ce run sont déjà passées. Attends la prochaine mise à jour.";
+        return;
+      }
+
+      // On analyse en priorité les heures de nuit à venir (19h -> 05h heure Réunion)
+      let heuresNuit = prevsFutures.filter(p => {
         if (!p.date_heure_utc) return false;
         const h = parseInt(new Date(p.date_heure_utc).toLocaleTimeString('fr-FR', {
           timeZone: 'Indian/Reunion',
@@ -1274,8 +1288,8 @@
         return h >= 19 || h <= 5;
       });
 
-      // Si le run ne couvre pas la nuit, on analyse les 12 prochaines heures dispo
-      const cible = heuresNuit.length > 0 ? heuresNuit : prevs.slice(0, 12);
+      // Si le reste du run ne couvre pas la nuit, on analyse les 12 prochaines heures dispo
+      const cible = heuresNuit.length > 0 ? heuresNuit : prevsFutures.slice(0, 12);
       if (cible.length === 0) return;
 
       const moy = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
@@ -1284,7 +1298,7 @@
         hour: '2-digit'
       }).replace(':', 'h');
 
-      // Petite fonction pour regrouper des heures consécutives en créneaux lisibles (ex: "20h–23h, 02h–04h")
+      // Regroupe des heures consécutives en créneaux lisibles (ex: "20h–23h, 02h–04h")
       function regrouperCreneaux(listePrevs) {
         if (!listePrevs.length) return '';
         const plages = [];
@@ -1375,8 +1389,8 @@
       }
 
       const titrePeriode = heuresNuit.length > 0
-        ? `Bilan de la nuit (${debutPeriode}–${finPeriode})`
-        : `Bilan (${debutPeriode}–${finPeriode})`;
+        ? `Bilan à venir (${debutPeriode}–${finPeriode})`
+        : `Bilan à venir (${debutPeriode}–${finPeriode})`;
       box.style.display = 'block';
       box.innerHTML = `${verdict} — <b>${titrePeriode} · ${nomSpot}</b><br>${phrases.join('<br>')}`;
     }
