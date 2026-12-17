@@ -268,11 +268,46 @@
       width: 100% !important;
       max-width: 100% !important;
     }
+
+    /* ==========================================
+       MODE NUIT ASTRO (VISION NOCTURNE ROUGE)
+       ========================================== */
+    .btn-mode-nuit {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 9999;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 20px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    body.mode-nuit-astro {
+      background-color: #050000 !important;
+      color: #ef4444 !important;
+      /* Filtre magique : passe toute l'interface, les icônes et le météogramme en rouge sombre */
+      filter: sepia(100%) hue-rotate(-52deg) saturate(450%) brightness(0.62) contrast(1.15);
+    }
+
+    body.mode-nuit-astro .btn-mode-nuit {
+      background: #450a0a;
+      color: #fca5a5;
+      border-color: #dc2626;
+    }
   </style>
 </head>
 <body>
 
   <h1>🔭 Planificateur Astro, AROME & Carte Windy</h1>
+  <button type="button" id="btn-mode-nuit" class="btn-mode-nuit" onclick="basculerModeNuit()">
+  🌙 Mode Nuit
+  </button>
 
   <!-- ========================================== -->
   <!-- BLOC HTML 1 : GESTION DES SPOTS FAVORIS    -->
@@ -1158,6 +1193,25 @@
         setTimeout(initialiserOngletsJoursMobile, 50);
       };
     }
+
+    // ==========================================
+    // GESTION DU MODE NUIT ASTRO (ROUGE)
+    // ==========================================
+    function basculerModeNuit() {
+      const actif = document.body.classList.toggle('mode-nuit-astro');
+      localStorage.setItem('astro_mode_nuit', actif ? '1' : '0');
+      const btn = document.getElementById('btn-mode-nuit');
+      if (btn) btn.textContent = actif ? '☀️ Mode Jour' : '🌙 Mode Nuit';
+    }
+
+    // Restaure automatiquement le mode nuit s'il était activé la dernière fois
+    (function initialiserModeNuit() {
+      if (localStorage.getItem('astro_mode_nuit') === '1') {
+        document.body.classList.add('mode-nuit-astro');
+        const btn = document.getElementById('btn-mode-nuit');
+        if (btn) btn.textContent = '☀️ Mode Jour';
+      }
+    })();
   </script>
 </body>
 </html>
