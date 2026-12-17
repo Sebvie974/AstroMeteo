@@ -5,6 +5,7 @@
   <title>Planificateur Astro, AROME & Windy - La Réunion</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
     body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 20px; max-width: 1000px; margin: auto; }
     h1 { color: #38bdf8; font-size: 1.5rem; margin-bottom: 15px; }
@@ -69,6 +70,81 @@
     .windy-layers { display: flex; flex-wrap: wrap; gap: 8px; }
     .windy-frame-box { width: 100%; height: 480px; border-radius: 8px; overflow: hidden; border: 1px solid #475569; background: #0f172a; }
     iframe { width: 100%; height: 100%; border: none; }
+
+    /* ==========================================
+       ADAPTATION SMARTPHONE (MOBILE RESPONSIVE)
+       ========================================== */
+    @media (max-width: 640px) {
+      /* Marges globales plus compactes pour gagner de la largeur */
+      body {
+        padding: 8px !important;
+        font-size: 14px;
+      }
+
+      /* Cartes/sections moins épaisses */
+      .card, section, .panel {
+        padding: 12px !important;
+        margin-bottom: 12px !important;
+        border-radius: 10px !important;
+      }
+
+      /* En-tête AROME et boutons empilés proprement */
+      .arome-header {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 8px;
+      }
+
+      .arome-header button,
+      .arome-header label,
+      select,
+      input[type="text"],
+      input[type="number"] {
+        width: 100% !important;
+        box-sizing: border-box;
+        font-size: 16px !important; /* Évite le zoom automatique sur iPhone/Android */
+        padding: 10px !important;
+      }
+
+      .arome-meta {
+        font-size: 0.75rem !important;
+        line-height: 1.4;
+      }
+
+      /* Météogramme légèrement plus compact en hauteur pour tout voir sans trop scroller */
+      #meteogramme-container {
+        height: 240px !important;
+        padding: 4px !important;
+      }
+
+      /* Tableau AROME ultra compact sur mobile */
+      .arome-table {
+        font-size: 0.74rem !important;
+      }
+
+      .arome-table th,
+      .arome-table td {
+        padding: 6px 7px !important;
+      }
+
+      /* Colonne figée réduite pour laisser plus de place aux heures */
+      .arome-table .sticky-col {
+        min-width: 112px !important;
+        max-width: 112px !important;
+        white-space: normal !important;
+        line-height: 1.2;
+        font-size: 0.72rem !important;
+      }
+
+      .arome-sub {
+        font-size: 0.66rem !important;
+      }
+
+      /* Défilement tactile fluide sur iOS / Android */
+      .arome-table-wrap {
+        -webkit-overflow-scrolling: touch;
+      }
+    }
   </style>
 </head>
 <body>
@@ -746,17 +822,28 @@
     }
 
     function tenterChargementAutoArome() {
-      fetch('./arome-reunion-grille.json')
-        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-        .then(data => {
-          grilleAromeGlobale = data;
-          afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+      const metaEl = document.getElementById('arome-meta');
+      // On ajoute ?t=... pour éviter que le navigateur garde un vieux JSON en cache
+      const urlJson = './arome-reunion-grille.json?t=' + Date.now();
+
+      fetch(urlJson)
+        .then(r => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
         })
-        .catch(() => {
-          fetch('./arome.json')
-            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
-            .then(data => afficherDonneesArome(data))
-            .catch(() => {});
+        .then(data => {
+          if (data.lats && data.lons && data.heures) {
+            grilleAromeGlobale = data;
+            afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+          } else {
+            grilleAromeGlobale = null;
+            afficherDonneesArome(data);
+          }
+        })
+        .catch(err => {
+          if (metaEl) {
+            metaEl.textContent = "Chargement auto impossible (" + err.message + "). Utilise le bouton Charger ci-dessus.";
+          }
         });
     }
 
