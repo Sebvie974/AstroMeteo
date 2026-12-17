@@ -337,11 +337,75 @@
       font-size: 0.88rem;
       line-height: 1.5;
     }
+
+    /* ==========================================
+       BADGE ÂGE DU RUN & BANDEAU MISE À JOUR
+       ========================================== */
+    .badge-run-info {
+      display: inline-block;
+      margin: 4px 0 12px 0;
+      padding: 4px 10px;
+      border-radius: 12px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid #334155;
+      color: #94a3b8;
+      font-size: 0.78rem;
+    }
+
+    .badge-run-info strong {
+      color: #e2e8f0;
+    }
+
+    .bandeau-maj {
+      display: none; /* Caché tant qu'il n'y a pas de nouveau JSON */
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      background: #0284c7;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 24px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      font-size: 0.85rem;
+      font-weight: 600;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+
+    .bandeau-maj.visible {
+      display: flex;
+    }
+
+    .bandeau-maj button {
+      background: #ffffff;
+      color: #0369a1;
+      border: none;
+      border-radius: 14px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
 
   <h1>🔭 Planificateur Astro, AROME & Carte Windy</h1>
+
+  <!-- Indicateur de l'heure et de l'âge du run AROME -->
+<div id="badge-run-info" class="badge-run-info">
+  Chargement du run AROME...
+</div>
+
+<!-- Bandeau d'alerte quand un nouveau fichier JSON est détecté -->
+<div id="bandeau-maj-arome" class="bandeau-maj">
+  <span>✨ Nouvelle mise à jour AROME disponible</span>
+  <button type="button" onclick="window.location.reload()">Actualiser</button>
+</div>
+
   <div class="top-bar-mode-nuit">
   <button type="button" id="btn-mode-nuit" class="btn-mode-nuit" onclick="basculerModeNuit()">
     🌙 Mode Nuit
@@ -1405,5 +1469,94 @@
       box.innerHTML = `${verdict} — <b>${titrePeriode} · ${nomSpot}</b><br>${phrases.join('<br>')}`;
     }
   </script>
+
+  <script>
+  // ==========================================
+  // ÂGE DU RUN & DÉTECTION AUTO DE MISE À JOUR
+  // ==========================================
+  const URL_JSON_AROME = "./arome-reunion-grille.json"; // <-- Vérifie le nom exact de ton fichier JSON
+  let signatureJsonInitiale = null;
+  let dateRunArome = null;
+
+  function afficherAgeRun(isoDate) {
+    const el = document.getElementById("badge-run-info");
+    if (!el || !isoDate) return;
+
+    const d = new Date(isoDate);
+    if (isNaN(d.getTime())) return;
+
+    dateRunArome = d;
+    const diffMin = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+    const h = Math.floor(diffMin / 60);
+    const m = diffMin % 60;
+    const ageTexte = h > 0 ? `${h}h${String(m).padStart(2, "0")}` : `${m} min`;
+
+    const dateFormatee = d.toLocaleString("fr-FR", {
+      timeZone: "Indian/Reunion",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+
+    el.innerHTML = `🕒 Run AROME : <strong>${dateFormatee}</strong> (il y a ${ageTexte})`;
+  }
+
+  async function verifierMiseAJourJson(estInitial = false) {
+    try {
+      // On ajoute ?t=... pour contourner le cache du navigateur
+      const urlAntiCache = `${URL_JSON_AROME}?t=${Date.now()}`;
+      const resp = await fetch(urlAntiCache, { cache: "no-store" });
+      if (!resp.ok) return;
+
+      // Signature basée sur l'en-tête Last-Modified ou ETag (très léger)
+      const nouvelleSignature =
+        resp.headers.get("etag") ||
+        resp.headers.get("last-modified") ||
+        "";
+
+      const data = await resp.json();
+      // Adapte ici si la clé de date dans ton JSON a un autre nom (ex: reference_time, run, date_run)
+      const isoRun =
+        data.reference_time ||
+        data.run ||
+        data.date_run ||
+        data.updated_at ||
+        null;
+
+      if (isoRun) {
+        afficherAgeRun(isoRun);
+      }
+
+      const empreinte = nouvelleSignature || String(isoRun || "");
+
+      if (estInitial) {
+        signatureJsonInitiale = empreinte;
+      } else if (signatureJsonInitiale && empreinte && empreinte !== signatureJsonInitiale) {
+        const bandeau = document.getElementById("bandeau-maj-arome");
+        if (bandeau) bandeau.classList.add("visible");
+      }
+    } catch (e) {
+      // Silencieux en cas de micro-coupure réseau
+    }
+  }
+
+  // Lancement au chargement de la page
+  verifierMiseAJourJson(true);
+
+  // Vérifie toutes les 2 minutes si un nouveau JSON a été déposé
+  setInterval(() => verifierMiseAJourJson(false), 2 * 60 * 1000);
+
+  // Vérifie aussi immédiatement quand tu reviens sur l'onglet / déverrouilles le téléphone
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) verifierMiseAJourJson(false);
+  });
+
+  // Met à jour le texte "il y a XhXX" chaque minute
+  setInterval(() => {
+    if (dateRunArome) afficherAgeRun(dateRunArome.toISOString());
+  }, 60 * 1000);
+</script>
 </body>
 </html>
