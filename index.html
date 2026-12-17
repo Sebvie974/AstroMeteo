@@ -79,54 +79,100 @@
     }
 
     @media (max-width: 640px) {
+      * {
+        box-sizing: border-box !important;
+      }
+
       body {
         padding: 8px !important;
         font-size: 14px;
+        overflow-x: hidden !important;
       }
 
       .card, section, .panel, .controls {
         padding: 12px !important;
         margin-bottom: 12px !important;
         border-radius: 10px !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
       }
 
-      /* Alignement propre des zones Spot / Nom / Lat / Lon */
-      .spot-row, .control-group, .coords-row, .input-group, .form-row {
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: stretch !important;
-        gap: 6px !important;
-        width: 100% !important;
-      }
-
-      /* Empêche "Nom :" / "Lat :" / "Lon :" de casser sur 2 lignes */
-      label {
-        display: block !important;
-        white-space: nowrap !important;
-        font-size: 0.85rem !important;
-        color: #94a3b8 !important;
-        margin-bottom: 2px !important;
-        text-align: left !important;
-      }
-
-      select,
-      input[type="text"],
-      input[type="number"] {
-        width: 100% !important;
-        box-sizing: border-box !important;
-        font-size: 16px !important; /* Évite le zoom auto mobile */
-        padding: 10px 12px !important;
-        margin: 0 !important;
-      }
-
-      /* Boutons d'actions alignés proprement */
-      .btn-row, .actions-row {
+      /* ------------------------------------------
+         BARRE DE SPOTS & COORDONNÉES COMPACTES
+         ------------------------------------------ */
+      /* Force la barre du haut à s'enrouler proprement sans jamais déborder */
+      .spot-row, .control-group, .coords-row, .input-group, .form-row,
+      div:has(> #select-spot),
+      div:has(> #input-nom) {
         display: flex !important;
         flex-wrap: wrap !important;
+        align-items: center !important;
         gap: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
       }
 
-      /* Barre d'onglets pour les 3 jours (visible uniquement sur smartphone) */
+      /* Menu déroulant "Spot actif" : pleine largeur mais ne dépasse PLUS */
+      #select-spot {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        font-size: 15px !important;
+        padding: 10px !important;
+      }
+
+      /* Champ "Nom" : pleine largeur propre */
+      #input-nom {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        font-size: 15px !important;
+        padding: 9px 10px !important;
+      }
+
+      /* Champs "Lat" et "Lon" : côte à côte et compacts */
+      #input-lat,
+      #input-lon {
+        flex: 1 1 38% !important;
+        width: 40% !important;
+        min-width: 90px !important;
+        max-width: 46% !important;
+        font-size: 15px !important;
+        padding: 9px 8px !important;
+      }
+
+      label {
+        font-size: 0.85rem !important;
+        color: #94a3b8 !important;
+        white-space: nowrap !important;
+        margin: 0 !important;
+        width: auto !important;
+        display: inline-block !important;
+      }
+
+      /* Boutons d'action : 2 par ligne au lieu de 4 grosses barres empilées */
+      button,
+      .btn,
+      label.btn {
+        font-size: 0.85rem !important;
+        padding: 9px 10px !important;
+        flex: 1 1 calc(50% - 8px) !important;
+        max-width: 100% !important;
+        text-align: center !important;
+        white-space: nowrap !important;
+      }
+
+      /* Le bouton Corbeille reste petit et discret si c'est une icône */
+      button[onclick*="supprimer"] {
+        flex: 0 0 46px !important;
+        padding: 9px 6px !important;
+      }
+
+      /* ------------------------------------------
+         ONGLETS DES 3 JOURS (SMARTPHONE)
+         ------------------------------------------ */
       .tabs-jours-mobile {
         display: flex !important;
         gap: 6px;
@@ -135,13 +181,13 @@
       }
 
       .tab-jour-btn {
-        flex: 1;
-        padding: 10px 6px;
+        flex: 1 1 0 !important;
+        padding: 10px 6px !important;
         background: #1e293b;
         color: #94a3b8;
         border: 1px solid #334155;
         border-radius: 8px;
-        font-size: 0.8rem;
+        font-size: 0.8rem !important;
         font-weight: 600;
         text-align: center;
         cursor: pointer;
@@ -156,7 +202,6 @@
         border-color: #38bdf8;
       }
 
-      /* Sur mobile, on n'affiche que la carte du jour sélectionné */
       .nights-grid > .night-card,
       #nights-container > div {
         display: none !important;
@@ -167,13 +212,14 @@
         display: block !important;
       }
 
-      /* Météogramme plus compact */
+      /* ------------------------------------------
+         MÉTÉOGRAMME & TABLEAU AROME
+         ------------------------------------------ */
       #meteogramme-container {
         height: 240px !important;
         padding: 4px !important;
       }
 
-      /* Tableau AROME compact */
       .arome-table {
         font-size: 0.74rem !important;
       }
