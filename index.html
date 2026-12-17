@@ -300,6 +300,35 @@
       color: #fca5a5;
       border-color: #dc2626;
     }
+
+    /* ==========================================
+       BLOC RÉSUMÉ ASTRO (BOUTON + CARTE)
+       ========================================== */
+    .btn-resume-ia {
+      background: linear-gradient(135deg, #6366f1, #3b82f6);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .resume-ia-box {
+      display: none;
+      margin-top: 10px;
+      padding: 12px 14px;
+      background: #1e293b;
+      border-left: 4px solid #6366f1;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -357,6 +386,11 @@
         <input type="file" id="arome-file" accept=".json" style="display:none" onchange="chargerAromeDepuisFichier(event)">
       </div>
     </div>
+
+    <button type="button" class="btn-resume-ia" onclick="genererResumeAstro()">
+      ✨ Résumé des prévisions
+    </button>
+    <div id="resume-ia-box" class="resume-ia-box"></div>
     <div id="arome-meta" class="arome-meta">Clique sur « Charger arome.json » si le navigateur bloque la lecture locale automatique.</div>
 
     <!-- Météogramme interactif -->
@@ -1212,6 +1246,99 @@
         if (btn) btn.textContent = '☀️ Mode Jour';
       }
     })();
+
+    // ==========================================
+    // RÉSUMÉ INTELLIGENT DES PRÉVISIONS ASTRO
+    // ==========================================
+    function genererResumeAstro() {
+      const box = document.getElementById('resume-ia-box');
+      if (!box) return;
+
+      if (!grilleAromeGlobale) {
+        box.style.display = 'block';
+        box.innerHTML = "Charge d'abord les données AROME pour générer un résumé.";
+        return;
+      }
+
+      const data = extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE);
+      const prevs = data.previsions || [];
+
+      // On analyse en priorité les prochaines heures de nuit (19h -> 05h heure Réunion)
+      let heuresNuit = prevs.filter(p => {
+        if (!p.date_heure_utc) return false;
+        const h = parseInt(new Date(p.date_heure_utc).toLocaleTimeString('fr-FR', {
+          timeZone: 'Indian/Reunion',
+          hour: '2-digit',
+          hour12: false
+        }), 10);
+        return h >= 19 || h <= 5;
+      });
+
+      // Si le run ne couvre pas la nuit, on analyse les 12 prochaines heures dispo
+      const cible = heuresNuit.length > 0 ? heuresNuit : prevs.slice(0, 12);
+      if (cible.length === 0) return;
+
+      const moy = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+      const formatH = (iso) => new Date(iso).toLocaleTimeString('fr-FR', {
+        timeZone: 'Indian/Reunion',
+        hour: '2-digit'
+      }).replace(':', 'h');
+
+      const nuagesTot = cible.map(p => p.nuages_total_pct).filter(v => v != null);
+      const nuagesBas = cible.map(p => p.nuages_bas_pct).filter(v => v != null);
+      const nuagesHauts = cible.map(p => p.nuages_hauts_pct).filter(v => v != null);
+      const vents = cible.map(p => p.vent_kmh).filter(v => v != null);
+      const rafales = cible.map(p => p.rafales_kmh).filter(v => v != null);
+      const pluies = cible.map(p => p.pluie_mm).filter(v => v != null);
+
+      const nMoy = moy(nuagesTot);
+      const nBasMoy = moy(nuagesBas);
+      const nHautsMoy = moy(nuagesHauts);
+      const vMoy = moy(vents);
+      const rafMax = rafales.length ? Math.max(...rafales) : 0;
+      const pluieMax = pluies.length ? Math.max(...pluies) : 0;
+
+      const heureBuee = cible.find(p => p.ecart_rosee_c !== null && p.ecart_rosee_c < 2.0);
+      const nomSpot = (typeof listeSpots !== 'undefined' && listeSpots[indexSpotActif])
+        ? listeSpots[indexSpotActif].nom
+        : 'ce spot';
+
+      // Verdict global
+      let verdict = "🟢 <b>Sortie astro favorable</b>";
+      if (pluieMax > 0.2 || (nMoy !== null && nMoy > 70)) {
+        verdict = "🔴 <b>Conditions défavorables</b>";
+      } else if ((nMoy !== null && nMoy > 35) || rafMax > 35) {
+        verdict = "🟠 <b>Conditions mitigées</b>";
+      }
+
+      const phrases = [];
+      if (nMoy !== null) {
+        let txtN = `Nébulosité moyenne de <b>${Math.round(nMoy)}%</b>`;
+        if (nBasMoy !== null && nBasMoy > 40) txtN += ` (nuages bas présents : ~${Math.round(nBasMoy)}%)`;
+        else if (nHautsMoy !== null && nHautsMoy > 40) txtN += ` (surtout des nuages d'altitude / voile : ~${Math.round(nHautsMoy)}%)`;
+        phrases.push(txtN + '.');
+      }
+
+      if (vMoy !== null) {
+        phrases.push(`Vent moyen autour de <b>${Math.round(vMoy)} km/h</b>${rafMax > 0 ? ` (rafales max <b>${Math.round(rafMax)} km/h</b>)` : ''}.`);
+      }
+
+      if (pluieMax > 0) {
+        phrases.push(`🌧️ <b>Risque de pluie</b> détecté (jusqu'à ${pluieMax} mm/h).`);
+      } else {
+        phrases.push("Aucune pluie prévue sur le créneau.");
+      }
+
+      if (heureBuee) {
+        phrases.push(`⚠️ <b>Alerte buée</b> : écart &lt; 2°C dès <b>${formatH(heureBuee.date_heure_utc)}</b>, prévois les résistances chauffantes.`);
+      } else {
+        phrases.push("Pas de risque majeur de buée (écart confortable).");
+      }
+
+      const titrePeriode = heuresNuit.length > 0 ? "Bilan de la nuit" : "Bilan des prochaines heures";
+      box.style.display = 'block';
+      box.innerHTML = `${verdict} — <b>${titrePeriode} (${nomSpot})</b><br>${phrases.join(' ')}`;
+    }
   </script>
 </body>
 </html>
