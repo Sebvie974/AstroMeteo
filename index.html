@@ -1248,7 +1248,7 @@
     })();
 
     // ==========================================
-    // RÉSUMÉ INTELLIGENT DES PRÉVISIONS ASTRO
+    // RÉSUMÉ INTELLIGENT DES PRÉVISIONS ASTRO (AVEC CRÉNEAUX)
     // ==========================================
     function genererResumeAstro() {
       const box = document.getElementById('resume-ia-box');
@@ -1284,6 +1284,29 @@
         hour: '2-digit'
       }).replace(':', 'h');
 
+      // Petite fonction pour regrouper des heures consécutives en créneaux lisibles (ex: "20h–23h, 02h–04h")
+      function regrouperCreneaux(listePrevs) {
+        if (!listePrevs.length) return '';
+        const plages = [];
+        let debut = listePrevs[0];
+        let prec = listePrevs[0];
+
+        for (let i = 1; i < listePrevs.length; i++) {
+          const cur = listePrevs[i];
+          const diffH = (new Date(cur.date_heure_utc) - new Date(prec.date_heure_utc)) / 3600000;
+          if (diffH > 1.5) {
+            plages.push(debut === prec ? formatH(debut.date_heure_utc) : `${formatH(debut.date_heure_utc)}–${formatH(prec.date_heure_utc)}`);
+            debut = cur;
+          }
+          prec = cur;
+        }
+        plages.push(debut === prec ? formatH(debut.date_heure_utc) : `${formatH(debut.date_heure_utc)}–${formatH(prec.date_heure_utc)}`);
+        return plages.join(', ');
+      }
+
+      const debutPeriode = cible[0].date_heure_utc ? formatH(cible[0].date_heure_utc) : '--';
+      const finPeriode = cible[cible.length - 1].date_heure_utc ? formatH(cible[cible.length - 1].date_heure_utc) : '--';
+
       const nuagesTot = cible.map(p => p.nuages_total_pct).filter(v => v != null);
       const nuagesBas = cible.map(p => p.nuages_bas_pct).filter(v => v != null);
       const nuagesHauts = cible.map(p => p.nuages_hauts_pct).filter(v => v != null);
@@ -1298,33 +1321,49 @@
       const rafMax = rafales.length ? Math.max(...rafales) : 0;
       const pluieMax = pluies.length ? Math.max(...pluies) : 0;
 
+      // Créneaux spécifiques
+      const creneauxDegages = cible.filter(p => p.nuages_total_pct != null && p.nuages_total_pct <= 30 && (!p.pluie_mm || p.pluie_mm === 0));
+      const creneauxPluie = cible.filter(p => p.pluie_mm != null && p.pluie_mm > 0);
+      const picRafaleObj = cible.reduce((max, p) => ((p.rafales_kmh ?? -1) > (max?.rafales_kmh ?? -1) ? p : max), null);
       const heureBuee = cible.find(p => p.ecart_rosee_c !== null && p.ecart_rosee_c < 2.0);
+
       const nomSpot = (typeof listeSpots !== 'undefined' && listeSpots[indexSpotActif])
         ? listeSpots[indexSpotActif].nom
         : 'ce spot';
 
       // Verdict global
       let verdict = "🟢 <b>Sortie astro favorable</b>";
-      if (pluieMax > 0.2 || (nMoy !== null && nMoy > 70)) {
+      if (pluieMax > 0.2 || (nMoy !== null && nMoy > 70 && creneauxDegages.length === 0)) {
         verdict = "🔴 <b>Conditions défavorables</b>";
-      } else if ((nMoy !== null && nMoy > 35) || rafMax > 35) {
-        verdict = "🟠 <b>Conditions mitigées</b>";
+      } else if ((nMoy !== null && nMoy > 35) || rafMax > 35 || creneauxDegages.length > 0) {
+        if (nMoy !== null && nMoy <= 35 && rafMax <= 35 && pluieMax <= 0.2) {
+          verdict = "🟢 <b>Sortie astro favorable</b>";
+        } else {
+          verdict = "🟠 <b>Conditions mitigées</b>";
+        }
       }
 
       const phrases = [];
+      if (creneauxDegages.length > 0) {
+        phrases.push(`✨ <b>Meilleurs créneaux dégagés</b> (≤30% nuages) : <b>${regrouperCreneaux(creneauxDegages)}</b>.`);
+      } else if (nMoy !== null) {
+        phrases.push(`Pas de créneau franchement dégagé (nébulosité moyenne <b>${Math.round(nMoy)}%</b>).`);
+      }
+
       if (nMoy !== null) {
-        let txtN = `Nébulosité moyenne de <b>${Math.round(nMoy)}%</b>`;
-        if (nBasMoy !== null && nBasMoy > 40) txtN += ` (nuages bas présents : ~${Math.round(nBasMoy)}%)`;
-        else if (nHautsMoy !== null && nHautsMoy > 40) txtN += ` (surtout des nuages d'altitude / voile : ~${Math.round(nHautsMoy)}%)`;
+        let txtN = `Nébulosité moyenne : <b>${Math.round(nMoy)}%</b>`;
+        if (nBasMoy !== null && nBasMoy > 40) txtN += ` (nuages bas : ~${Math.round(nBasMoy)}%)`;
+        else if (nHautsMoy !== null && nHautsMoy > 40) txtN += ` (surtout voile d'altitude : ~${Math.round(nHautsMoy)}%)`;
         phrases.push(txtN + '.');
       }
 
       if (vMoy !== null) {
-        phrases.push(`Vent moyen autour de <b>${Math.round(vMoy)} km/h</b>${rafMax > 0 ? ` (rafales max <b>${Math.round(rafMax)} km/h</b>)` : ''}.`);
+        const heurePic = (picRafaleObj && picRafaleObj.date_heure_utc && rafMax > 0) ? ` vers <b>${formatH(picRafaleObj.date_heure_utc)}</b>` : '';
+        phrases.push(`Vent moyen : <b>${Math.round(vMoy)} km/h</b>${rafMax > 0 ? ` (rafales max <b>${Math.round(rafMax)} km/h</b>${heurePic})` : ''}.`);
       }
 
-      if (pluieMax > 0) {
-        phrases.push(`🌧️ <b>Risque de pluie</b> détecté (jusqu'à ${pluieMax} mm/h).`);
+      if (creneauxPluie.length > 0) {
+        phrases.push(`🌧️ <b>Pluie prévue</b> sur : <b>${regrouperCreneaux(creneauxPluie)}</b> (max ${pluieMax} mm/h).`);
       } else {
         phrases.push("Aucune pluie prévue sur le créneau.");
       }
@@ -1332,12 +1371,14 @@
       if (heureBuee) {
         phrases.push(`⚠️ <b>Alerte buée</b> : écart &lt; 2°C dès <b>${formatH(heureBuee.date_heure_utc)}</b>, prévois les résistances chauffantes.`);
       } else {
-        phrases.push("Pas de risque majeur de buée (écart confortable).");
+        phrases.push("Pas de risque majeur de buée.");
       }
 
-      const titrePeriode = heuresNuit.length > 0 ? "Bilan de la nuit" : "Bilan des prochaines heures";
+      const titrePeriode = heuresNuit.length > 0
+        ? `Bilan de la nuit (${debutPeriode}–${finPeriode})`
+        : `Bilan (${debutPeriode}–${finPeriode})`;
       box.style.display = 'block';
-      box.innerHTML = `${verdict} — <b>${titrePeriode} (${nomSpot})</b><br>${phrases.join(' ')}`;
+      box.innerHTML = `${verdict} — <b>${titrePeriode} · ${nomSpot}</b><br>${phrases.join('<br>')}`;
     }
   </script>
 </body>
