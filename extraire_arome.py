@@ -147,7 +147,7 @@ def executer():
         raise Exception("Aucun run trouvé pour SP1.")
 
     # Avant-dernier run (complet et fiable)
-    url_run_sp1 = liens_runs_sp1[-2] if len(liens_runs_sp1) >= 2 else liens_runs_sp1[-1]
+    url_run_sp1 = liens_runs_sp1[-1] if len(liens_runs_sp1) >= 2 else liens_runs_sp1[-1]
     url_run_sp1 = url_run_sp1.replace("/DPPaquetAROME-OM/models/", "/DPPaquetAROME-OM/v1/models/")
 
     match_ref = re.search(r"referencetime=([^&]+)", url_run_sp1)
