@@ -245,6 +245,29 @@
         -webkit-overflow-scrolling: touch;
       }
     }
+
+    .lat-lon-mobile-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      margin-top: 6px;
+      margin-bottom: 6px;
+    }
+
+    .lat-lon-item {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .lat-lon-item input {
+      flex: 1;
+      min-width: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+    }
   </style>
 </head>
 <body>
@@ -265,8 +288,16 @@
 
     <div class="spot-row" style="border-top: 1px solid #334155; padding-top: 10px; margin-top: 10px;">
       <label>Nom : <input type="text" id="input-nom" placeholder="Ex: Mon Jardin"></label>
-      <label>Lat : <input type="number" id="input-lat" step="0.0001" placeholder="-21.3700"></label>
-      <label>Lon : <input type="number" id="input-lon" step="0.0001" placeholder="55.6100"></label>
+      <div class="lat-lon-mobile-row">
+        <div class="lat-lon-item">
+          <label for="input-lat">Lat :</label>
+          <input type="number" id="input-lat" step="0.0001">
+        </div>
+        <div class="lat-lon-item">
+          <label for="input-lon">Lon :</label>
+          <input type="number" id="input-lon" step="0.0001">
+        </div>
+      </div>
       <button class="btn-sec" onclick="detecterPositionGPS()">📍 GPS actuel</button>
       <button class="btn-save" onclick="enregistrerNouveauSpot()">💾 Enregistrer</button>
       <button class="btn-sec" onclick="exporterSpotsJSON()" title="Sauvegarder la liste">📤 Exporter</button>
