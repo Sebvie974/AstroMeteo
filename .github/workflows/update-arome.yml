@@ -2,10 +2,9 @@ name: Mise à jour AROME-OM Réunion
 
 on:
   schedule:
-    # Lance automatiquement toutes les 6 heures (en UTC : 01h, 07h, 13h, 19h UTC = 05h, 11h, 17h, 23h Réunion)
-    - cron: '0 1,7,13,19 * * *'
-  # Permet aussi de le lancer à la main en un clic depuis l'onglet Actions
-  workflow_dispatch:
+    - cron: '17 1,7,13,19 * * *' # 05h17, 11h17, 17h17, 23h17 heure Réunion
+    - cron: '0 15 * * *'          # TEST temporaire à 19h00 heure Réunion (à supprimer après)
+  workflow_dispatch: # Permet toujours le lancement manuel en 1 clic
 
 permissions:
   contents: write
