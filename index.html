@@ -389,6 +389,30 @@
       font-weight: 700;
       cursor: pointer;
     }
+
+    /* ==========================================
+       ZONE DU SPOT REFERMABLE
+       ========================================== */
+    .btn-toggle-spot {
+      background: rgba(51, 65, 85, 0.85);
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-toggle-spot:hover {
+      background: #475569;
+      color: #ffffff;
+    }
+
+    #spot-details.ferme {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
@@ -421,10 +445,10 @@
         <select id="select-spot" onchange="changerDeSpot()"></select>
       </label>
       <button class="btn-windy" onclick="ouvrirWindyPleinEcran()">🌪️ Ouvrir Windy Premium</button>
-      <button class="btn-del" onclick="supprimerSpotActuel()" title="Supprimer ce spot">🗑️</button>
+      <button type="button" id="btn-toggle-spot" class="btn-toggle-spot" onclick="basculerZoneSpot()">▼ Gérer</button>
     </div>
 
-    <div class="spot-row" style="border-top: 1px solid #334155; padding-top: 10px; margin-top: 10px;">
+    <div id="spot-details" class="spot-row ferme" style="border-top: 1px solid #334155; padding-top: 10px; margin-top: 10px;">
       <label>Nom : <input type="text" id="input-nom" placeholder="Ex: Mon Jardin"></label>
       <div class="lat-lon-mobile-row">
         <div class="lat-lon-item">
@@ -438,6 +462,7 @@
       </div>
       <button class="btn-sec" onclick="detecterPositionGPS()">📍 GPS actuel</button>
       <button class="btn-save" onclick="enregistrerNouveauSpot()">💾 Enregistrer</button>
+      <button class="btn-del" onclick="supprimerSpotActuel()" title="Supprimer ce spot">🗑️ Supprimer</button>
       <button class="btn-sec" onclick="exporterSpotsJSON()" title="Sauvegarder la liste">📤 Exporter</button>
       <button class="btn-sec" onclick="document.getElementById('import-file').click()" title="Restaurer une liste">📥 Importer</button>
       <input type="file" id="import-file" accept=".json" style="display:none" onchange="importerSpotsJSON(event)">
@@ -1562,6 +1587,20 @@
   setInterval(() => {
     if (dateRunArome) afficherAgeRun(dateRunArome.toISOString(), libelleSource);
   }, 60 * 1000);
+</script>
+
+<script>
+  // ==========================================
+  // OUVRIR / FERMER LA ZONE DU SPOT
+  // ==========================================
+  function basculerZoneSpot() {
+    const details = document.getElementById("spot-details");
+    const btn = document.getElementById("btn-toggle-spot");
+    if (!details || !btn) return;
+
+    const estFerme = details.classList.toggle("ferme");
+    btn.textContent = estFerme ? "▼ Gérer" : "▲ Réduire";
+  }
 </script>
 </body>
 </html>
