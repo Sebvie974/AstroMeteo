@@ -463,6 +463,89 @@
         padding: 8px 10px !important;
       }
     }
+
+    /* ==========================================
+       BOUTON MODE NUIT DANS LE BANDEAU DU SPOT
+       ========================================== */
+    .panel.panel-spot-sticky .spot-row-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel.panel-spot-sticky .spot-row-top .spot-select-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .panel.panel-spot-sticky .spot-row-top .btn-mode-nuit {
+      margin-left: auto;
+      background: #0f172a;
+      border-color: #475569;
+      box-shadow: none;
+    }
+
+    body.mode-nuit-astro .panel.panel-spot-sticky .spot-row-top .btn-mode-nuit {
+      background: #450a0a;
+      color: #fca5a5;
+      border-color: #dc2626;
+    }
+
+    @media (max-width: 640px) {
+      .panel.panel-spot-sticky .spot-row-top {
+        gap: 6px !important;
+      }
+
+      .panel.panel-spot-sticky .spot-row-top .label-spot-txt {
+        display: none !important;
+      }
+
+      .panel.panel-spot-sticky .spot-row-top .spot-select-label {
+        order: 1;
+        flex: 1 1 150px !important;
+        min-width: 0 !important;
+        width: auto !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+      }
+
+      .panel.panel-spot-sticky .spot-row-top #select-spot {
+        flex: 1 1 0% !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        font-size: 14px !important;
+        padding: 7px 8px !important;
+      }
+
+      .panel.panel-spot-sticky .spot-row-top .btn-mode-nuit {
+        order: 2;
+        flex: 0 0 auto !important;
+        margin-left: 0 !important;
+        min-width: 106px !important;
+        padding: 7px 9px !important;
+        font-size: 0.78rem !important;
+      }
+
+      .panel.panel-spot-sticky .spot-row-top .btn-windy {
+        order: 3;
+        flex: 1 1 calc(100% - 105px) !important;
+        min-width: 0 !important;
+        padding: 7px 10px !important;
+        font-size: 0.8rem !important;
+      }
+
+      .panel.panel-spot-sticky .spot-row-top .btn-toggle-spot {
+        order: 4;
+        flex: 0 0 auto !important;
+        padding: 7px 10px !important;
+        font-size: 0.8rem !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -480,22 +563,19 @@
   <button type="button" onclick="window.location.reload()">Actualiser</button>
 </div>
 
-  <div class="top-bar-mode-nuit">
-  <button type="button" id="btn-mode-nuit" class="btn-mode-nuit" onclick="basculerModeNuit()">
-    🌙 Mode Nuit
-  </button>
-</div>
-
   <!-- ========================================== -->
   <!-- BLOC HTML 1 : GESTION DES SPOTS FAVORIS    -->
   <!-- ========================================== -->
   <div class="panel panel-spot-sticky">
-    <div class="spot-row">
-      <label>📍 Spot actif :
+    <div class="spot-row spot-row-top">
+      <label class="spot-select-label">📍 <span class="label-spot-txt">Spot actif :</span>
         <select id="select-spot" onchange="changerDeSpot()"></select>
       </label>
       <button class="btn-windy" onclick="ouvrirWindyPleinEcran()">🌪️ Ouvrir Windy Premium</button>
       <button type="button" id="btn-toggle-spot" class="btn-toggle-spot" onclick="basculerZoneSpot()">▼ Gérer</button>
+      <button type="button" id="btn-mode-nuit" class="btn-mode-nuit" onclick="basculerModeNuit()">
+        🌙 Mode Nuit
+      </button>
     </div>
 
     <div id="spot-details" class="spot-row ferme" style="border-top: 1px solid #334155; padding-top: 10px; margin-top: 10px;">
