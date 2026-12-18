@@ -1550,12 +1550,24 @@
 
   <script>
   // ==========================================
-  // ÂGE DU RUN & DÉTECTION AUTO DE MISE À JOUR
+  // ÂGE DU RUN, RÉCUPÉRATION & DÉTECTION DE MAJ
+  // (AROME + NOUVELLE VERSION DE LA PAGE)
   // ==========================================
   const URL_JSON_AROME = "./arome-reunion-grille.json";
-  let signatureJsonInitiale = null;
+  const URL_PAGE_HTML = "./index.html";
+
+  let signatureRunInitiale = null;
+  let signaturePageInitiale = null;
   let dateRunArome = null;
   let dateRecupJson = null;
+
+  function afficherBandeauMaj(message) {
+    const bandeau = document.getElementById("bandeau-maj-arome");
+    if (!bandeau) return;
+    const texte = bandeau.querySelector("span");
+    if (texte) texte.textContent = message;
+    bandeau.classList.add("visible");
+  }
 
   function afficherAgeRun(isoDateRun, isoDateRecup = null) {
     const el = document.getElementById("badge-run-info");
@@ -1599,31 +1611,51 @@
     el.innerHTML = `🕒 Run AROME : <strong>${dateFormatee}</strong> (il y a ${ageTexte})${recupHTML}`;
   }
 
-  async function verifierMiseAJourJson(estInitial = false) {
+  async function verifierMisesAJour(estInitial = false) {
+    // 1) Vérification du JSON AROME (données météo)
     try {
-      const urlAntiCache = `${URL_JSON_AROME}?t=${Date.now()}`;
-      const resp = await fetch(urlAntiCache, { cache: "no-store" });
-      if (!resp.ok) return;
+      const respJson = await fetch(`${URL_JSON_AROME}?t=${Date.now()}`, { cache: "no-store" });
+      if (respJson.ok) {
+        const data = await respJson.json();
+        const isoRun = data.run_reference || data.reference_time || null;
+        // Lit uniquement la date stockée DANS le JSON (ne change jamais lors d'une modif HTML)
+        const isoRecup = data.date_recuperation || null;
 
-      const lastModified = resp.headers.get("last-modified");
-      const data = await resp.json();
+        if (isoRun && !isNaN(new Date(isoRun).getTime())) {
+          afficherAgeRun(isoRun, isoRecup);
+        }
 
-      // Vraie date du run AROME contenue dans le JSON
-      const isoRun = data.run_reference || data.reference_time || null;
-
-      if (isoRun && !isNaN(new Date(isoRun).getTime())) {
-        afficherAgeRun(isoRun, lastModified);
+        const empreinteRun = String(isoRun || "");
+        if (empreinteRun) {
+          if (estInitial) {
+            signatureRunInitiale = empreinteRun;
+          } else if (signatureRunInitiale && empreinteRun !== signatureRunInitiale) {
+            afficherBandeauMaj("✨ Nouvelle mise à jour AROME disponible");
+          }
+        }
       }
+    } catch (e) {
+      // Silencieux en cas de micro-coupure réseau
+    }
 
-      // La notification ne se déclenche QUE si le run AROME a réellement changé
-      const empreinte = String(isoRun || "");
-      if (!empreinte) return;
-
-      if (estInitial) {
-        signatureJsonInitiale = empreinte;
-      } else if (signatureJsonInitiale && empreinte !== signatureJsonInitiale) {
-        const bandeau = document.getElementById("bandeau-maj-arome");
-        if (bandeau) bandeau.classList.add("visible");
+    // 2) Vérification de la page HTML (nouvelle version du site)
+    try {
+      const respPage = await fetch(`${URL_PAGE_HTML}?t=${Date.now()}`, {
+        method: "HEAD",
+        cache: "no-store"
+      });
+      if (respPage.ok) {
+        const sigPage =
+          respPage.headers.get("etag") ||
+          respPage.headers.get("last-modified") ||
+          "";
+        if (sigPage) {
+          if (estInitial) {
+            signaturePageInitiale = sigPage;
+          } else if (signaturePageInitiale && sigPage !== signaturePageInitiale) {
+            afficherBandeauMaj("✨ Nouvelle version de la page disponible");
+          }
+        }
       }
     } catch (e) {
       // Silencieux en cas de micro-coupure réseau
@@ -1631,14 +1663,14 @@
   }
 
   // Lancement au chargement de la page
-  verifierMiseAJourJson(true);
+  verifierMisesAJour(true);
 
-  // Vérifie toutes les 2 minutes si un nouveau run AROME a été déposé
-  setInterval(() => verifierMiseAJourJson(false), 2 * 60 * 1000);
+  // Vérifie toutes les 2 minutes
+  setInterval(() => verifierMisesAJour(false), 2 * 60 * 1000);
 
   // Vérifie aussi immédiatement quand tu reviens sur l'onglet / déverrouilles le téléphone
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) verifierMiseAJourJson(false);
+    if (!document.hidden) verifierMisesAJour(false);
   });
 
   // Met à jour le texte "il y a XhXX" chaque minute

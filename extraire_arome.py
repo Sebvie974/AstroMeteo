@@ -234,6 +234,7 @@ def executer():
     resultat = {
         "modele": "AROME-OM-INDIEN 0.025 (SP1+SP2)",
         "run_reference": ref_time_str,
+        "date_recuperation": datetime.now(timezone.utc).isoformat(),
         "mis_a_jour": datetime.now(timezone.utc).isoformat(),
         "lats": lats_ref,
         "lons": lons_ref,
