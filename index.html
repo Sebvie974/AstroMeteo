@@ -1555,15 +1555,20 @@
   const URL_JSON_AROME = "./arome-reunion-grille.json";
   let signatureJsonInitiale = null;
   let dateRunArome = null;
+  let dateRecupJson = null;
 
-  function afficherAgeRun(isoDate) {
+  function afficherAgeRun(isoDateRun, isoDateRecup = null) {
     const el = document.getElementById("badge-run-info");
-    if (!el || !isoDate) return;
+    if (!el || !isoDateRun) return;
 
-    const d = new Date(isoDate);
+    const d = new Date(isoDateRun);
     if (isNaN(d.getTime())) return;
 
     dateRunArome = d;
+    if (isoDateRecup && !isNaN(new Date(isoDateRecup).getTime())) {
+      dateRecupJson = new Date(isoDateRecup);
+    }
+
     const diffMin = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
     const h = Math.floor(diffMin / 60);
     const m = diffMin % 60;
@@ -1578,7 +1583,20 @@
       minute: "2-digit"
     });
 
-    el.innerHTML = `🕒 Run AROME : <strong>${dateFormatee}</strong> (il y a ${ageTexte})`;
+    let recupHTML = "";
+    if (dateRecupJson) {
+      const recupFormatee = dateRecupJson.toLocaleString("fr-FR", {
+        timeZone: "Indian/Reunion",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      recupHTML = ` &nbsp;|&nbsp; 📥 Récupéré : <strong>${recupFormatee}</strong>`;
+    }
+
+    el.innerHTML = `🕒 Run AROME : <strong>${dateFormatee}</strong> (il y a ${ageTexte})${recupHTML}`;
   }
 
   async function verifierMiseAJourJson(estInitial = false) {
@@ -1587,13 +1605,14 @@
       const resp = await fetch(urlAntiCache, { cache: "no-store" });
       if (!resp.ok) return;
 
+      const lastModified = resp.headers.get("last-modified");
       const data = await resp.json();
 
-      // Utilise uniquement la vraie date du run AROME contenue dans le JSON
+      // Vraie date du run AROME contenue dans le JSON
       const isoRun = data.run_reference || data.reference_time || null;
 
       if (isoRun && !isNaN(new Date(isoRun).getTime())) {
-        afficherAgeRun(isoRun);
+        afficherAgeRun(isoRun, lastModified);
       }
 
       // La notification ne se déclenche QUE si le run AROME a réellement changé
@@ -1624,7 +1643,12 @@
 
   // Met à jour le texte "il y a XhXX" chaque minute
   setInterval(() => {
-    if (dateRunArome) afficherAgeRun(dateRunArome.toISOString());
+    if (dateRunArome) {
+      afficherAgeRun(
+        dateRunArome.toISOString(),
+        dateRecupJson ? dateRecupJson.toISOString() : null
+      );
+    }
   }, 60 * 1000);
 </script>
 
