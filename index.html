@@ -803,6 +803,8 @@
       };
     }
 
+    let dernieresDonneesArome = null;
+
     function dessinerMeteogramme(data) {
       const container = document.getElementById('meteogramme-container');
       const canvas = document.getElementById('canvas-meteogramme');
@@ -811,6 +813,8 @@
         return;
       }
 
+      dernieresDonneesArome = data;
+      const modeNuit = document.body.classList.contains('mode-nuit-astro');
       container.style.display = 'block';
 
       const labels = [];
@@ -880,7 +884,7 @@
           ctx.save();
           ctx.beginPath();
           ctx.setLineDash([5, 4]);
-          ctx.strokeStyle = '#ef4444';
+          ctx.strokeStyle = modeNuit ? '#b8b8b8' : '#ef4444';
           ctx.lineWidth = 2;
           ctx.moveTo(xPos, yScale.top);
           ctx.lineTo(xPos, yScale.bottom);
@@ -898,7 +902,7 @@
           const badgeX = Math.max(chart.chartArea.left, Math.min(xPos - textWidth / 2, chart.chartArea.right - textWidth));
           const badgeY = yScale.top + 2;
 
-          ctx.fillStyle = '#ef4444';
+          ctx.fillStyle = modeNuit ? '#787878' : '#ef4444';
           ctx.fillRect(badgeX, badgeY, textWidth, 15);
           ctx.fillStyle = '#ffffff';
           ctx.textAlign = 'left';
@@ -910,35 +914,46 @@
 
       const datasets = [
         {
-          label: 'Température (°C)',
+          label: modeNuit ? '━━ Température (°C)' : 'Température (°C)',
           data: temps,
-          borderColor: '#f97316',
-          backgroundColor: 'rgba(249, 115, 22, 0.15)',
+          borderColor: modeNuit ? '#b8b8b8' : '#f97316',
+          backgroundColor: modeNuit ? 'rgba(184, 184, 184, 0.12)' : 'rgba(249, 115, 22, 0.15)',
+          pointBackgroundColor: modeNuit ? '#b8b8b8' : '#f97316',
+          pointBorderColor: modeNuit ? '#b8b8b8' : '#f97316',
+          pointStyle: 'circle',
           yAxisID: 'yTemp',
           tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 2
+          borderDash: [],
+          borderWidth: modeNuit ? 2.8 : 2,
+          pointRadius: modeNuit ? 3 : 2
         },
         {
-          label: 'Point de rosée (°C)',
+          label: modeNuit ? '╌╌ Point de rosée (°C)' : 'Point de rosée (°C)',
           data: rosees,
-          borderColor: '#38bdf8',
-          backgroundColor: 'rgba(56, 189, 248, 0.15)',
-          borderDash: [5, 5],
+          borderColor: modeNuit ? '#888888' : '#38bdf8',
+          backgroundColor: modeNuit ? 'rgba(136, 136, 136, 0.12)' : 'rgba(56, 189, 248, 0.15)',
+          pointBackgroundColor: modeNuit ? '#888888' : '#38bdf8',
+          pointBorderColor: modeNuit ? '#888888' : '#38bdf8',
+          pointStyle: modeNuit ? 'rectRot' : 'circle',
           yAxisID: 'yTemp',
           tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 2
+          borderDash: modeNuit ? [8, 5] : [5, 5],
+          borderWidth: modeNuit ? 2.2 : 2,
+          pointRadius: modeNuit ? 3.5 : 2
         },
         {
-          label: 'Vent (km/h)',
+          label: modeNuit ? '⋯ Vent (km/h)' : 'Vent (km/h)',
           data: vents,
-          borderColor: '#22c55e',
-          backgroundColor: 'rgba(34, 197, 94, 0.15)',
+          borderColor: modeNuit ? '#5c5c5c' : '#22c55e',
+          backgroundColor: modeNuit ? 'rgba(92, 92, 92, 0.15)' : 'rgba(34, 197, 94, 0.15)',
+          pointBackgroundColor: modeNuit ? '#5c5c5c' : '#22c55e',
+          pointBorderColor: modeNuit ? '#5c5c5c' : '#22c55e',
+          pointStyle: modeNuit ? 'triangle' : 'circle',
           yAxisID: 'yVent',
           tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 2
+          borderDash: modeNuit ? [2, 4] : [],
+          borderWidth: modeNuit ? 2.4 : 2,
+          pointRadius: modeNuit ? 4 : 2
         }
       ];
 
@@ -947,7 +962,10 @@
           type: 'bar',
           label: 'Nuages (%)',
           data: nuages,
-          backgroundColor: 'rgba(148, 163, 184, 0.28)',
+          backgroundColor: modeNuit ? 'rgba(100, 100, 100, 0.22)' : 'rgba(148, 163, 184, 0.28)',
+          borderColor: modeNuit ? 'rgba(120, 120, 120, 0.55)' : 'transparent',
+          borderWidth: modeNuit ? 1 : 0,
+          pointStyle: 'rect',
           yAxisID: 'yPct',
           borderRadius: 3
         });
@@ -958,7 +976,10 @@
           type: 'bar',
           label: 'Pluie (mm/h)',
           data: pluies,
-          backgroundColor: 'rgba(59, 130, 246, 0.7)',
+          backgroundColor: modeNuit ? 'rgba(184, 184, 184, 0.6)' : 'rgba(59, 130, 246, 0.7)',
+          borderColor: modeNuit ? '#b8b8b8' : 'transparent',
+          borderWidth: modeNuit ? 1 : 0,
+          pointStyle: 'rect',
           yAxisID: 'yPluie',
           borderRadius: 3
         });
@@ -978,7 +999,12 @@
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: {
-              labels: { color: '#e2e8f0', boxWidth: 14, font: { size: 11 } }
+              labels: {
+                color: '#e2e8f0',
+                usePointStyle: modeNuit,
+                boxWidth: modeNuit ? 10 : 14,
+                font: { size: 11 }
+              }
             },
             tooltip: {
               backgroundColor: '#1e293b',
@@ -996,7 +1022,7 @@
             yTemp: {
               type: 'linear',
               position: 'left',
-              title: { display: true, text: '°C', color: '#f97316', font: { size: 11 } },
+              title: { display: true, text: '°C', color: modeNuit ? '#b8b8b8' : '#f97316', font: { size: 11 } },
               ticks: { color: '#cbd5e1', font: { size: 10 } },
               grid: { color: 'rgba(51, 65, 85, 0.5)' }
             },
@@ -1004,8 +1030,8 @@
               type: 'linear',
               position: 'right',
               min: 0,
-              title: { display: true, text: 'km/h', color: '#22c55e', font: { size: 11 } },
-              ticks: { color: '#86efac', font: { size: 10 } },
+              title: { display: true, text: 'km/h', color: modeNuit ? '#787878' : '#22c55e', font: { size: 11 } },
+              ticks: { color: modeNuit ? '#888888' : '#86efac', font: { size: 10 } },
               grid: { drawOnChartArea: false }
             },
             ...(aDesNuages ? {
@@ -1205,6 +1231,7 @@
         return '';
       }
 
+      const modeNuit = document.body.classList.contains('mode-nuit-astro');
       const W = 260;
       const H = 54;
       const padX = 6;
@@ -1232,20 +1259,31 @@
         }
       }
 
-      // Découpe la courbe en segments colorés (vert si couchée, jaune/rouge si levée)
-      const couleurLevee = pourcentageLune > 50 ? '#ef4444' : '#eab308';
+      // En mode nuit : pointillés fins quand couchée, trait plein épais quand levée
+      const couleurLevee = modeNuit
+        ? (pourcentageLune > 50 ? '#b8b8b8' : '#888888')
+        : (pourcentageLune > 50 ? '#ef4444' : '#eab308');
+      const epaisseurLevee = modeNuit ? (pourcentageLune > 50 ? '3.5' : '2.8') : '2.5';
+      const couleurCouchee = modeNuit ? '#5c5c5c' : '#22c55e';
+
       let segmentsSVG = '';
       for (let i = 0; i < points.length - 1; i++) {
         const p1 = points[i];
         const p2 = points[i + 1];
         const estLevee = (p1.altDeg > 0 || p2.altDeg > 0);
-        const couleur = estLevee ? couleurLevee : '#22c55e';
-        segmentsSVG += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${couleur}" stroke-width="2.5" stroke-linecap="round" />`;
+        const couleur = estLevee ? couleurLevee : couleurCouchee;
+        const epaisseur = estLevee ? epaisseurLevee : (modeNuit ? '2' : '2.5');
+        const tirets = (!estLevee && modeNuit) ? ' stroke-dasharray="3,3"' : '';
+        segmentsSVG += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${couleur}" stroke-width="${epaisseur}"${tirets} stroke-linecap="round" />`;
       }
 
       const texteSansLune = heuresSansLune >= 0.2
-        ? `<span style="color:#22c55e;font-weight:600;">${heuresSansLune.toFixed(1).replace('.', 'h').replace('h0', 'h')} sans Lune</span>`
-        : `<span style="color:#ef4444;font-weight:600;">Lune toute la nuit</span>`;
+        ? `<span style="color:${modeNuit ? '#b8b8b8' : '#22c55e'};font-weight:600;">${heuresSansLune.toFixed(1).replace('.', 'h').replace('h0', 'h')} sans Lune</span>`
+        : `<span style="color:${modeNuit ? '#b8b8b8' : '#ef4444'};font-weight:600;">Lune toute la nuit</span>`;
+
+      const legendeNuit = modeNuit
+        ? `<div style="font-size:0.65rem;color:#94a3b8;text-align:right;margin-top:2px;">--- couchée &nbsp;·&nbsp; ━━ levée</div>`
+        : '';
 
       return `
         <div class="moon-curve-wrap">
@@ -1264,6 +1302,7 @@
             <text x="${padX}" y="${H - 2}" fill="#94a3b8" font-size="9">${formatHeure(debutNuit)}</text>
             <text x="${W - padX}" y="${H - 2}" fill="#94a3b8" font-size="9" text-anchor="end">${formatHeure(finNuit)}</text>
           </svg>
+          ${legendeNuit}
         </div>
       `;
     }
@@ -1413,11 +1452,21 @@
     // ==========================================
     // GESTION DU MODE NUIT ASTRO (ROUGE)
     // ==========================================
+    function rafraichirGraphiquesPourMode() {
+      if (typeof dernieresDonneesArome !== 'undefined' && dernieresDonneesArome) {
+        dessinerMeteogramme(dernieresDonneesArome);
+      }
+      if (typeof genererEphemeridesEtFrise === 'function') {
+        genererEphemeridesEtFrise();
+      }
+    }
+
     function basculerModeNuit() {
       const actif = document.body.classList.toggle('mode-nuit-astro');
       localStorage.setItem('astro_mode_nuit', actif ? '1' : '0');
       const btn = document.getElementById('btn-mode-nuit');
       if (btn) btn.textContent = actif ? '☀️ Mode Jour' : '🌙 Mode Nuit';
+      rafraichirGraphiquesPourMode();
     }
 
     // Restaure automatiquement le mode nuit s'il était activé la dernière fois
@@ -1426,6 +1475,7 @@
         document.body.classList.add('mode-nuit-astro');
         const btn = document.getElementById('btn-mode-nuit');
         if (btn) btn.textContent = '☀️ Mode Jour';
+        rafraichirGraphiquesPourMode();
       }
     })();
 
