@@ -438,6 +438,31 @@
       height: 54px;
       display: block;
     }
+
+    /* ==========================================
+       BARRE DU SPOT FIGÉE EN HAUT AU DÉFILEMENT
+       ========================================== */
+    .panel.panel-spot-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 500;
+      background: #1e293b;
+      border-color: #475569;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      max-height: 85vh;
+      overflow-y: auto !important;
+    }
+
+    @media (max-width: 640px) {
+      /* Indispensable pour que "position: sticky" fonctionne sur smartphone */
+      body {
+        overflow-x: clip !important;
+      }
+
+      .panel.panel-spot-sticky {
+        padding: 8px 10px !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -464,7 +489,7 @@
   <!-- ========================================== -->
   <!-- BLOC HTML 1 : GESTION DES SPOTS FAVORIS    -->
   <!-- ========================================== -->
-  <div class="panel">
+  <div class="panel panel-spot-sticky">
     <div class="spot-row">
       <label>📍 Spot actif :
         <select id="select-spot" onchange="changerDeSpot()"></select>
@@ -590,6 +615,11 @@
       actualiserCarteWindy();
       if (grilleAromeGlobale) {
         afficherDonneesArome(extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE));
+      }
+      // Met aussi à jour le résumé immédiatement s'il est déjà affiché
+      const boxResume = document.getElementById('resume-ia-box');
+      if (boxResume && boxResume.style.display === 'block') {
+        genererResumeAstro();
       }
     }
 
@@ -1540,11 +1570,16 @@
         phrases.push("Pas de risque majeur de buée.");
       }
 
-      const titrePeriode = heuresNuit.length > 0
-        ? `Bilan à venir (${debutPeriode}–${finPeriode})`
-        : `Bilan à venir (${debutPeriode}–${finPeriode})`;
+      const titrePeriode = `Bilan à venir (${debutPeriode}–${finPeriode})`;
+      const coordInfo = data.spot
+        ? ` <span style="color:#94a3b8;font-size:0.8rem;">(grille AROME : ${data.spot.lat}, ${data.spot.lon})</span>`
+        : '';
+
       box.style.display = 'block';
-      box.innerHTML = `${verdict} — <b>${titrePeriode} · ${nomSpot}</b><br>${phrases.join('<br>')}`;
+      box.innerHTML =
+        `<div style="margin-bottom:4px;">${verdict} — <b>${titrePeriode}</b></div>` +
+        `<div style="margin-bottom:6px;color:#38bdf8;">📍 Spot concerné : <b>${nomSpot}</b>${coordInfo}</div>` +
+        `${phrases.join('<br>')}`;
     }
   </script>
 
