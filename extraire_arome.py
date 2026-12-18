@@ -133,21 +133,35 @@ def telecharger_grib_avec_retry(url_dl, headers, chemin_sortie):
             time.sleep(2)
     return False
 
+def requete_avec_retry(url, headers, max_essais=3, delai=15):
+    """Tente une requête GET jusqu'à 3 fois en cas d'erreur serveur (500, 502, 503, 504) ou de coupure."""
+    import time
+    for essai in range(1, max_essais + 1):
+        try:
+            r = requests.get(url, headers=headers, timeout=60)
+            r.raise_for_status()
+            return r
+        except requests.exceptions.RequestException as e:
+            if essai == max_essais:
+                raise
+            print(f"⚠️ Erreur ({e}). Nouvelle tentative {essai + 1}/{max_essais} dans {delai}s...")
+            time.sleep(delai)
+
+
 def executer():
     import time
     headers = {"apikey": API_KEY}
     base_url = "https://public-api.meteofrance.fr/previnum/DPPaquetAROME-OM/v1/models/AROME-OM-INDIEN/grids/0.025/packages"
 
     print("1/3 - Recherche du run SP1 & SP2 (AROME-OM-INDIEN 0.025)...")
-    r_info_sp1 = requests.get(f"{base_url}/SP1", headers=headers)
-    r_info_sp1.raise_for_status()
+    r_info_sp1 = requete_avec_retry(f"{base_url}/SP1", headers=headers)
     links_sp1 = r_info_sp1.json().get("links", [])
     liens_runs_sp1 = [l.get("href") for l in links_sp1 if l.get("rel", "").endswith("/data") or l.get("rel") == "data"]
     if not liens_runs_sp1:
         raise Exception("Aucun run trouvé pour SP1.")
 
-    # Avant-dernier run (complet et fiable)
-    url_run_sp1 = liens_runs_sp1[-1] if len(liens_runs_sp1) >= 2 else liens_runs_sp1[-1]
+    # Dernier run disponible
+    url_run_sp1 = liens_runs_sp1[-1]
     url_run_sp1 = url_run_sp1.replace("/DPPaquetAROME-OM/models/", "/DPPaquetAROME-OM/v1/models/")
 
     match_ref = re.search(r"referencetime=([^&]+)", url_run_sp1)
