@@ -499,6 +499,50 @@
   <!-- ========================================== -->
   <div id="cartes-nuits" class="nights-grid"></div>
 
+  <!-- ========================================== -->
+  <!-- BLOC HTML 3 : DONNÉES LOCALES AROME (JSON) -->
+  <!-- ========================================== -->
+  <div class="panel">
+    <div class="arome-header">
+      <h2>📡 Prévisions locales Météo-France (AROME-OM-INDIEN)</h2>
+      <div>
+        <button class="btn-save" onclick="document.getElementById('arome-file').click()">📂 Charger arome.json</button>
+        <input type="file" id="arome-file" accept=".json" style="display:none" onchange="chargerAromeDepuisFichier(event)">
+      </div>
+    </div>
+
+    <button type="button" class="btn-resume-ia" onclick="genererResumeAstro()">
+      ✨ Résumé des prévisions
+    </button>
+    <div id="resume-ia-box" class="resume-ia-box"></div>
+    <div id="arome-meta" class="arome-meta">Clique sur « Charger arome.json » si le navigateur bloque la lecture locale automatique.</div>
+
+    <!-- Météogramme interactif -->
+    <div id="meteogramme-container" style="display:none; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:12px; margin-bottom:12px; height:280px;">
+      <canvas id="canvas-meteogramme"></canvas>
+    </div>
+
+    <div id="arome-track" class="arome-track"></div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- BLOC HTML 5 : CARTE WINDY INTERACTIVE      -->
+  <!-- ========================================== -->
+  <div class="panel">
+    <div class="windy-header">
+      <h2>🗺️ Carte Windy en direct sur le spot</h2>
+      <div class="windy-layers">
+        <button class="btn-sec" onclick="changerCalqueWindy('clouds')">☁️ Nuages</button>
+        <button class="btn-sec" onclick="changerCalqueWindy('satellite')">🛰️ Satellite (Direct)</button>
+        <button class="btn-sec" onclick="changerCalqueWindy('wind')">💨 Vent / Rafales</button>
+        <button class="btn-sec" onclick="changerCalqueWindy('dewpoint')">💧 Point de rosée</button>
+      </div>
+    </div>
+    <div class="windy-frame-box">
+      <iframe id="iframe-windy" src="" loading="lazy"></iframe>
+    </div>
+  </div>
+
   <script>
     // ==========================================
     // BLOC JS 1 : GESTION DES SPOTS & SAUVEGARDE
