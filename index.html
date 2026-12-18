@@ -499,134 +499,6 @@
   <!-- ========================================== -->
   <div id="cartes-nuits" class="nights-grid"></div>
 
-  // ==========================================
-    // BLOC JS 3 : ÉPHÉMÉRIDES & COURBE LUNE PAR NUIT
-    // ==========================================
-    function formatHeure(dateObj) {
-      return dateObj ? dateObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
-    }
-
-    function genererCourbeLuneSVG(debutNuit, finNuit, lat, lon, pourcentageLune) {
-      if (!debutNuit || !finNuit || isNaN(debutNuit.getTime()) || isNaN(finNuit.getTime()) || finNuit <= debutNuit) {
-        return '';
-      }
-
-      const W = 260;
-      const H = 54;
-      const padX = 6;
-      const padTop = 8;
-      const padBot = 14;
-      const nbPoints = 24;
-      const horizonY = H - padBot - ((0 - (-45)) / (90 - (-45))) * (H - padTop - padBot);
-
-      const dureeMs = finNuit.getTime() - debutNuit.getTime();
-      const points = [];
-      let heuresSansLune = 0;
-
-      for (let i = 0; i <= nbPoints; i++) {
-        const t = new Date(debutNuit.getTime() + (dureeMs * i) / nbPoints);
-        const posLune = SunCalc.getMoonPosition(t, lat, lon);
-        const altDeg = posLune.altitude * (180 / Math.PI);
-        const altClamped = Math.max(-45, Math.min(90, altDeg));
-
-        const x = padX + (i / nbPoints) * (W - 2 * padX);
-        const y = H - padBot - ((altClamped - (-45)) / (90 - (-45))) * (H - padTop - padBot);
-        points.push({ x, y, altDeg });
-
-        if (i < nbPoints && altDeg <= 0) {
-          heuresSansLune += (dureeMs / nbPoints) / 3600000;
-        }
-      }
-
-      // Découpe la courbe en segments colorés (vert si couchée, jaune/rouge si levée)
-      const couleurLevee = pourcentageLune > 50 ? '#ef4444' : '#eab308';
-      let segmentsSVG = '';
-      for (let i = 0; i < points.length - 1; i++) {
-        const p1 = points[i];
-        const p2 = points[i + 1];
-        const estLevee = (p1.altDeg > 0 || p2.altDeg > 0);
-        const couleur = estLevee ? couleurLevee : '#22c55e';
-        segmentsSVG += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${couleur}" stroke-width="2.5" stroke-linecap="round" />`;
-      }
-
-      const texteSansLune = heuresSansLune >= 0.2
-        ? `<span style="color:#22c55e;font-weight:600;">${heuresSansLune.toFixed(1).replace('.', 'h').replace('h0', 'h')} sans Lune</span>`
-        : `<span style="color:#ef4444;font-weight:600;">Lune toute la nuit</span>`;
-
-      return `
-        <div class="moon-curve-wrap">
-          <div class="moon-curve-title">
-            <span>🌙 Courbe Lune (nuit noire)</span>
-            ${texteSansLune}
-          </div>
-          <svg class="moon-curve-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-            <!-- Zone sans Lune (sous l'horizon) -->
-            <rect x="${padX}" y="${horizonY.toFixed(1)}" width="${W - 2 * padX}" height="${(H - padBot - horizonY).toFixed(1)}" fill="rgba(34, 197, 94, 0.12)" />
-            <!-- Ligne d'horizon 0° -->
-            <line x1="${padX}" y1="${horizonY.toFixed(1)}" x2="${W - padX}" y2="${horizonY.toFixed(1)}" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" />
-            <!-- Courbe -->
-            ${segmentsSVG}
-            <!-- Repères heures -->
-            <text x="${padX}" y="${H - 2}" fill="#94a3b8" font-size="9">${formatHeure(debutNuit)}</text>
-            <text x="${W - padX}" y="${H - 2}" fill="#94a3b8" font-size="9" text-anchor="end">${formatHeure(finNuit)}</text>
-          </svg>
-        </div>
-      `;
-    }
-
-    function genererEphemeridesEtFrise() {
-      const cartesContainer = document.getElementById('cartes-nuits');
-      const friseContainer = document.getElementById('frise-horaire');
-      cartesContainer.innerHTML = '';
-      if (friseContainer) friseContainer.innerHTML = '';
-
-      const maintenant = new Date();
-
-      for (let j = 0; j < 3; j++) {
-        const soir = new Date(maintenant);
-        soir.setDate(maintenant.getDate() + j);
-        soir.setHours(12, 0, 0, 0);
-
-        const matinSuivant = new Date(soir);
-        matinSuivant.setDate(soir.getDate() + 1);
-
-        const sunSoir = SunCalc.getTimes(soir, LATITUDE, LONGITUDE);
-        const sunMatin = SunCalc.getTimes(matinSuivant, LATITUDE, LONGITUDE);
-
-        const illum = SunCalc.getMoonIllumination(soir);
-        const pourcentageLune = Math.round(illum.fraction * 100);
-        const moonSoir = SunCalc.getMoonTimes(soir, LATITUDE, LONGITUDE);
-        const moonMatin = SunCalc.getMoonTimes(matinSuivant, LATITUDE, LONGITUDE);
-
-        let filtreConseil = '';
-        if (pourcentageLune <= 25) {
-          filtreConseil = '🟢 RGB / Galaxies idéal (Lune discrète)';
-        } else if (pourcentageLune <= 60) {
-          filtreConseil = '🟡 Dual-Band conseillé quand la Lune est levée';
-        } else {
-          filtreConseil = '🔴 Dual-Band obligatoire (Lune très lumineuse)';
-        }
-
-        const titreNuit = soir.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-        const courbeLuneHTML = genererCourbeLuneSVG(sunSoir.night, sunMatin.nightEnd, LATITUDE, LONGITUDE, pourcentageLune);
-
-        cartesContainer.innerHTML += `
-          <div class="night-card">
-            <div class="night-title">📅 Nuit du ${titreNuit}</div>
-            <div class="night-line"><span>🔭 Installation (Crépuscule -12°) :</span> <b>${formatHeure(sunSoir.nauticalDusk)}</b></div>
-            <div class="night-line"><span>🌌 Début nuit noire (-18°) :</span> <b>${formatHeure(sunSoir.night)}</b></div>
-            <div class="night-line"><span>🌅 Fin nuit noire (-18°) :</span> <b>${formatHeure(sunMatin.nightEnd)}</b></div>
-            <div class="night-line" style="margin-top:8px; padding-top:8px; border-top:1px solid #334155;">
-              <span>🌙 Illumination Lune :</span> <b>${pourcentageLune}%</b>
-            </div>
-            <div class="night-line"><span>⬆️ Lever / ⬇️ Coucher :</span> <b>${formatHeure(moonSoir.rise)} / ${formatHeure(moonMatin.set || moonSoir.set)}</b></div>
-            ${courbeLuneHTML}
-            <div class="night-badge">${filtreConseil}</div>
-          </div>
-        `;
-      }
-    }
-
   <script>
     // ==========================================
     // BLOC JS 1 : GESTION DES SPOTS & SAUVEGARDE
@@ -1248,17 +1120,85 @@
     }
 
     // ==========================================
-    // BLOC JS 3 : ÉPHÉMÉRIDES & FRISE HORAIRE
+    // BLOC JS 3 : ÉPHÉMÉRIDES & COURBE LUNE PAR NUIT
     // ==========================================
     function formatHeure(dateObj) {
       return dateObj ? dateObj.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+    }
+
+    function genererCourbeLuneSVG(debutNuit, finNuit, lat, lon, pourcentageLune) {
+      if (!debutNuit || !finNuit || isNaN(debutNuit.getTime()) || isNaN(finNuit.getTime()) || finNuit <= debutNuit) {
+        return '';
+      }
+
+      const W = 260;
+      const H = 54;
+      const padX = 6;
+      const padTop = 8;
+      const padBot = 14;
+      const nbPoints = 24;
+      const horizonY = H - padBot - ((0 - (-45)) / (90 - (-45))) * (H - padTop - padBot);
+
+      const dureeMs = finNuit.getTime() - debutNuit.getTime();
+      const points = [];
+      let heuresSansLune = 0;
+
+      for (let i = 0; i <= nbPoints; i++) {
+        const t = new Date(debutNuit.getTime() + (dureeMs * i) / nbPoints);
+        const posLune = SunCalc.getMoonPosition(t, lat, lon);
+        const altDeg = posLune.altitude * (180 / Math.PI);
+        const altClamped = Math.max(-45, Math.min(90, altDeg));
+
+        const x = padX + (i / nbPoints) * (W - 2 * padX);
+        const y = H - padBot - ((altClamped - (-45)) / (90 - (-45))) * (H - padTop - padBot);
+        points.push({ x, y, altDeg });
+
+        if (i < nbPoints && altDeg <= 0) {
+          heuresSansLune += (dureeMs / nbPoints) / 3600000;
+        }
+      }
+
+      // Découpe la courbe en segments colorés (vert si couchée, jaune/rouge si levée)
+      const couleurLevee = pourcentageLune > 50 ? '#ef4444' : '#eab308';
+      let segmentsSVG = '';
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const estLevee = (p1.altDeg > 0 || p2.altDeg > 0);
+        const couleur = estLevee ? couleurLevee : '#22c55e';
+        segmentsSVG += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${couleur}" stroke-width="2.5" stroke-linecap="round" />`;
+      }
+
+      const texteSansLune = heuresSansLune >= 0.2
+        ? `<span style="color:#22c55e;font-weight:600;">${heuresSansLune.toFixed(1).replace('.', 'h').replace('h0', 'h')} sans Lune</span>`
+        : `<span style="color:#ef4444;font-weight:600;">Lune toute la nuit</span>`;
+
+      return `
+        <div class="moon-curve-wrap">
+          <div class="moon-curve-title">
+            <span>🌙 Courbe Lune (nuit noire)</span>
+            ${texteSansLune}
+          </div>
+          <svg class="moon-curve-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+            <!-- Zone sans Lune (sous l'horizon) -->
+            <rect x="${padX}" y="${horizonY.toFixed(1)}" width="${W - 2 * padX}" height="${(H - padBot - horizonY).toFixed(1)}" fill="rgba(34, 197, 94, 0.12)" />
+            <!-- Ligne d'horizon 0° -->
+            <line x1="${padX}" y1="${horizonY.toFixed(1)}" x2="${W - padX}" y2="${horizonY.toFixed(1)}" stroke="#64748b" stroke-width="1" stroke-dasharray="3,3" />
+            <!-- Courbe -->
+            ${segmentsSVG}
+            <!-- Repères heures -->
+            <text x="${padX}" y="${H - 2}" fill="#94a3b8" font-size="9">${formatHeure(debutNuit)}</text>
+            <text x="${W - padX}" y="${H - 2}" fill="#94a3b8" font-size="9" text-anchor="end">${formatHeure(finNuit)}</text>
+          </svg>
+        </div>
+      `;
     }
 
     function genererEphemeridesEtFrise() {
       const cartesContainer = document.getElementById('cartes-nuits');
       const friseContainer = document.getElementById('frise-horaire');
       cartesContainer.innerHTML = '';
-      friseContainer.innerHTML = '';
+      if (friseContainer) friseContainer.innerHTML = '';
 
       const maintenant = new Date();
 
@@ -1288,6 +1228,7 @@
         }
 
         const titreNuit = soir.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+        const courbeLuneHTML = genererCourbeLuneSVG(sunSoir.night, sunMatin.nightEnd, LATITUDE, LONGITUDE, pourcentageLune);
 
         cartesContainer.innerHTML += `
           <div class="night-card">
@@ -1299,43 +1240,10 @@
               <span>🌙 Illumination Lune :</span> <b>${pourcentageLune}%</b>
             </div>
             <div class="night-line"><span>⬆️ Lever / ⬇️ Coucher :</span> <b>${formatHeure(moonSoir.rise)} / ${formatHeure(moonMatin.set || moonSoir.set)}</b></div>
+            ${courbeLuneHTML}
             <div class="night-badge">${filtreConseil}</div>
           </div>
         `;
-      }
-
-      const debutHeure = new Date();
-      debutHeure.setMinutes(0, 0, 0);
-
-      for (let hOffset = 0; hOffset < 48; hOffset++) {
-        const dateCréneau = new Date(debutHeure.getTime() + hOffset * 3600 * 1000);
-        const posSoleil = SunCalc.getPosition(dateCréneau, LATITUDE, LONGITUDE);
-        const altSoleilDeg = posSoleil.altitude * (180 / Math.PI);
-
-        if (altSoleilDeg <= -18) {
-          const posLune = SunCalc.getMoonPosition(dateCréneau, LATITUDE, LONGITUDE);
-          const altLuneDeg = Math.round(posLune.altitude * (180 / Math.PI));
-          const illum = Math.round(SunCalc.getMoonIllumination(dateCréneau).fraction * 100);
-
-          let classeSlot = '';
-          let texteLune = '🌑 Couchée';
-
-          if (altLuneDeg > 0) {
-            texteLune = `🌕 ${altLuneDeg}° (${illum}%)`;
-            classeSlot = illum > 50 ? 'moon-bright' : 'moon-up';
-          }
-
-          const jourCourt = dateCréneau.toLocaleDateString('fr-FR', { weekday: 'short' });
-          const heureStr = String(dateCréneau.getHours()).padStart(2, '0') + 'h';
-
-          friseContainer.innerHTML += `
-            <div class="tl-slot ${classeSlot}">
-              <div class="tl-day">${jourCourt}</div>
-              <div class="tl-hour">${heureStr}</div>
-              <div class="tl-info">${texteLune}</div>
-            </div>
-          `;
-        }
       }
     }
 
