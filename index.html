@@ -546,6 +546,73 @@
         font-size: 0.8rem !important;
       }
     }
+
+    /* ==========================================
+       COMPARAISON INTER-MODÈLES (AROME vs ECMWF)
+       ========================================== */
+    .consensus-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 12px 0;
+      padding: 8px 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-left: 4px solid #64748b;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .consensus-bar.conf-ok   { border-left-color: #22c55e; }
+    .consensus-bar.conf-warn { border-left-color: #f59e0b; }
+    .consensus-bar.conf-bad  { border-left-color: #ef4444; }
+
+    .consensus-infos {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      min-width: 0;
+    }
+
+    .consensus-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-ecmwf-mini {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 9px !important;
+      font-size: 0.74rem !important;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 0 auto !important;
+    }
+
+    .btn-ecmwf-mini.actif {
+      background: rgba(167, 139, 250, 0.22);
+      border-color: #a78bfa;
+      color: #ede9fe;
+    }
+
+    .cell-conf-ok   { background: rgba(34, 197, 94, 0.14) !important; color: #86efac !important; font-weight: 700; }
+    .cell-conf-warn { background: rgba(245, 158, 11, 0.16) !important; color: #fde68a !important; font-weight: 700; }
+    .cell-conf-bad  { background: rgba(239, 68, 68, 0.24) !important; color: #fecaca !important; font-weight: 700; }
+
+    body.mode-nuit-astro .btn-ecmwf-mini.actif {
+      background: rgba(180, 180, 180, 0.22);
+      border-color: #d4d4d4;
+      color: #f5f5f5;
+    }
   </style>
 </head>
 <body>
@@ -621,6 +688,9 @@
     </button>
     <div id="resume-ia-box" class="resume-ia-box"></div>
     <div id="arome-meta" class="arome-meta">Clique sur « Charger arome.json » si le navigateur bloque la lecture locale automatique.</div>
+
+    <!-- Bandeau de comparaison AROME vs ECMWF (confiance) -->
+    <div id="consensus-bar" class="consensus-bar"></div>
 
     <!-- Météogramme interactif -->
     <div id="meteogramme-container" style="display:none; background:#0f172a; border:1px solid #334155; border-radius:8px; padding:12px; margin-bottom:12px; height:280px;">
@@ -883,19 +953,321 @@
       };
     }
 
+    // ==========================================
+    // COMPARAISON INTER-MODÈLES : ECMWF (OPEN-METEO)
+    // ==========================================
+    const ECMWF_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+    const ecmwfCacheMemoire = {};
+    let ecmwfEnChargementCle = null;
+    let ecmwfErreurCourante = null;
+    let afficherCourbeECMWF = localStorage.getItem('astro_ecmwf_overlay') !== '0';
+
+    function cleSpotECMWF(lat, lon) {
+      return `${Number(lat).toFixed(3)}_${Number(lon).toFixed(3)}`;
+    }
+
+    function cleHeureUtc(iso) {
+      if (!iso) return null;
+      // Open-Meteo avec timezone=GMT renvoie sans "Z" : on force l'interprétation UTC
+      const isoUtc = /(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : iso + 'Z';
+      const d = new Date(isoUtc);
+      return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 13);
+    }
+
+    function calculerPointRosee(tempC, rhPct) {
+      if (tempC === null || tempC === undefined || rhPct === null || rhPct === undefined || rhPct <= 0) return null;
+      const a = 17.625;
+      const b = 243.04;
+      const alpha = Math.log(rhPct / 100) + (a * tempC) / (b + tempC);
+      return Number(((b * alpha) / (a - alpha)).toFixed(1));
+    }
+
+    function obtenirECMWFCache(cle) {
+      if (ecmwfCacheMemoire[cle]) return ecmwfCacheMemoire[cle];
+      try {
+        const brut = localStorage.getItem('astro_ecmwf_' + cle);
+        if (!brut) return null;
+        const parsed = JSON.parse(brut);
+        if (parsed && parsed.map && parsed.recupere_le) {
+          ecmwfCacheMemoire[cle] = parsed;
+          return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function sauvegarderECMWFCache(cle, objet) {
+      ecmwfCacheMemoire[cle] = objet;
+      try {
+        localStorage.setItem('astro_ecmwf_' + cle, JSON.stringify(objet));
+      } catch (e) {}
+    }
+
+    function obtenirECMWFMapCourante() {
+      const cache = obtenirECMWFCache(cleSpotECMWF(LATITUDE, LONGITUDE));
+      return cache ? cache.map : null;
+    }
+
+    function parserReponseECMWF(json) {
+      const h = json && json.hourly;
+      if (!h || !Array.isArray(h.time)) throw new Error('Format Open-Meteo inattendu');
+      const map = {};
+      h.time.forEach((tStr, i) => {
+        const cle = cleHeureUtc(tStr);
+        if (!cle) return;
+        const temp = h.temperature_2m ? (h.temperature_2m[i] ?? null) : null;
+        const rh = h.relative_humidity_2m ? (h.relative_humidity_2m[i] ?? null) : null;
+        const td = (h.dew_point_2m && h.dew_point_2m[i] !== null && h.dew_point_2m[i] !== undefined)
+          ? h.dew_point_2m[i]
+          : calculerPointRosee(temp, rh);
+
+        map[cle] = {
+          temp_c: temp,
+          humidite_pct: rh,
+          point_rosee_c: td,
+          nuages_total_pct: h.cloud_cover ? (h.cloud_cover[i] ?? null) : null,
+          nuages_bas_pct: h.cloud_cover_low ? (h.cloud_cover_low[i] ?? null) : null,
+          nuages_moy_pct: h.cloud_cover_mid ? (h.cloud_cover_mid[i] ?? null) : null,
+          nuages_hauts_pct: h.cloud_cover_high ? (h.cloud_cover_high[i] ?? null) : null,
+          vent_kmh: h.wind_speed_10m ? (h.wind_speed_10m[i] ?? null) : null,
+          rafales_kmh: h.wind_gusts_10m ? (h.wind_gusts_10m[i] ?? null) : null,
+          pluie_mm: h.precipitation ? (h.precipitation[i] ?? null) : null
+        };
+      });
+      return map;
+    }
+
+    async function recupererECMWFDepuisAPI(lat, lon) {
+      const base = `https://api.open-meteo.com/v1/ecmwf?latitude=${lat}&longitude=${lon}&wind_speed_unit=kmh&timezone=GMT&forecast_days=3`;
+      const urlComplete = `${base}&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m`;
+      const urlMinimale = `${base}&hourly=temperature_2m,relative_humidity_2m,precipitation,cloud_cover,wind_speed_10m`;
+
+      let resp = await fetch(urlComplete);
+      if (resp.status === 400) {
+        // Repli automatique si une variable optionnelle n'est pas exposée par l'endpoint
+        resp = await fetch(urlMinimale);
+      }
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return parserReponseECMWF(await resp.json());
+    }
+
+    function evaluerAccordHeure(p, e) {
+      if (!p || !e) return null;
+      const dN = (p.nuages_total_pct != null && e.nuages_total_pct != null)
+        ? Math.abs(p.nuages_total_pct - e.nuages_total_pct) : null;
+      const dV = (p.vent_kmh != null && e.vent_kmh != null)
+        ? Math.abs(p.vent_kmh - e.vent_kmh) : null;
+
+      const pPluie = p.pluie_mm ?? null;
+      const ePluie = e.pluie_mm ?? null;
+      const desaccordPluie = (pPluie !== null && ePluie !== null) && (
+        (pPluie >= 0.2 && ePluie < 0.1) ||
+        (ePluie >= 0.2 && pPluie < 0.1) ||
+        Math.abs(pPluie - ePluie) >= 0.5
+      );
+      const grosDesaccordPluie = (pPluie !== null && ePluie !== null) && Math.abs(pPluie - ePluie) >= 1.0;
+
+      if (dN === null && dV === null && pPluie === null) return null;
+
+      if ((dN === null || dN <= 20) && (dV === null || dV <= 12) && !desaccordPluie) {
+        return { niveau: 'ok', symbole: '✓', label: 'Accord', dN, dV, desaccordPluie };
+      }
+      if ((dN === null || dN <= 40) && (dV === null || dV <= 22) && !grosDesaccordPluie) {
+        return { niveau: 'warn', symbole: '~', label: 'Écart', dN, dV, desaccordPluie };
+      }
+      return { niveau: 'bad', symbole: '!', label: 'Diverg.', dN, dV, desaccordPluie };
+    }
+
+    function calculerConsensusPeriode(previsions) {
+      const eMap = obtenirECMWFMapCourante();
+      if (!eMap || !Array.isArray(previsions) || !previsions.length) return null;
+
+      const seuilMs = Date.now() - 30 * 60 * 1000;
+      const futures = previsions.filter(p => p.date_heure_utc && new Date(p.date_heure_utc).getTime() >= seuilMs);
+      if (!futures.length) return null;
+
+      const nuit = futures.filter(p => {
+        const h = parseInt(new Date(p.date_heure_utc).toLocaleTimeString('fr-FR', {
+          timeZone: 'Indian/Reunion', hour: '2-digit', hour12: false
+        }), 10);
+        return h >= 19 || h <= 5;
+      });
+      const cible = nuit.length > 0 ? nuit : futures.slice(0, 12);
+
+      const dNs = [];
+      const dVs = [];
+      let nbDesaccordPluie = 0;
+      let nbComparees = 0;
+
+      cible.forEach(p => {
+        const e = eMap[cleHeureUtc(p.date_heure_utc)];
+        const ev = evaluerAccordHeure(p, e);
+        if (!ev) return;
+        nbComparees++;
+        if (ev.dN !== null) dNs.push(ev.dN);
+        if (ev.dV !== null) dVs.push(ev.dV);
+        if (ev.desaccordPluie) nbDesaccordPluie++;
+      });
+
+      if (!nbComparees) return null;
+
+      const moy = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+      const dNuagesMoy = moy(dNs);
+      const dVentMoy = moy(dVs);
+
+      let niveau = 'ok';
+      let verdict = '🟢 Accord fort';
+      if ((dNuagesMoy !== null && dNuagesMoy > 35) || nbDesaccordPluie >= 3 || (dVentMoy !== null && dVentMoy > 18)) {
+        niveau = 'bad';
+        verdict = '🔴 Forte divergence';
+      } else if ((dNuagesMoy !== null && dNuagesMoy > 20) || nbDesaccordPluie >= 1 || (dVentMoy !== null && dVentMoy > 10)) {
+        niveau = 'warn';
+        verdict = '🟠 Écarts modérés';
+      }
+
+      return {
+        niveau,
+        verdict,
+        dNuagesMoy: dNuagesMoy !== null ? Math.round(dNuagesMoy) : null,
+        dVentMoy: dVentMoy !== null ? Math.round(dVentMoy) : null,
+        nbDesaccordPluie,
+        nbComparees,
+        estNuit: nuit.length > 0
+      };
+    }
+
+    function rendreBandeauConsensus() {
+      const bar = document.getElementById('consensus-bar');
+      if (!bar) return;
+
+      const cle = cleSpotECMWF(LATITUDE, LONGITUDE);
+      const cache = obtenirECMWFCache(cle);
+      const btnOverlay = `<button type="button" class="btn-ecmwf-mini${afficherCourbeECMWF ? ' actif' : ''}" onclick="basculerCourbeECMWF()">${afficherCourbeECMWF ? '✓ Nuages ECMWF' : '👁 Nuages ECMWF'}</button>`;
+      const btnRefresh = `<button type="button" class="btn-ecmwf-mini" onclick="synchroniserECMWFPourSpot(LATITUDE, LONGITUDE, true)" title="Actualiser ECMWF">↻</button>`;
+
+      if (ecmwfEnChargementCle === cle && !cache) {
+        bar.className = 'consensus-bar';
+        bar.style.display = 'flex';
+        bar.innerHTML = `<span>⏳ Chargement du modèle de comparaison ECMWF...</span>`;
+        return;
+      }
+
+      if (!cache) {
+        if (ecmwfErreurCourante) {
+          bar.className = 'consensus-bar';
+          bar.style.display = 'flex';
+          bar.innerHTML = `<div class="consensus-infos"><span>⚠️ ECMWF indisponible (${ecmwfErreurCourante}) — affichage AROME seul.</span></div><div class="consensus-actions">${btnRefresh}</div>`;
+        } else {
+          bar.style.display = 'none';
+        }
+        return;
+      }
+
+      const prevs = (typeof dernieresDonneesArome !== 'undefined' && dernieresDonneesArome)
+        ? dernieresDonneesArome.previsions : null;
+      const cons = prevs ? calculerConsensusPeriode(prevs) : null;
+      const heureRecup = new Date(cache.recupere_le).toLocaleTimeString('fr-FR', {
+        timeZone: 'Indian/Reunion', hour: '2-digit', minute: '2-digit'
+      }).replace(':', 'h');
+
+      if (!cons) {
+        bar.className = 'consensus-bar';
+        bar.style.display = 'flex';
+        bar.innerHTML = `<div class="consensus-infos"><span>ECMWF chargé (${heureRecup}) — en attente de créneaux communs avec AROME.</span></div><div class="consensus-actions">${btnOverlay}${btnRefresh}</div>`;
+        return;
+      }
+
+      const details = [];
+      if (cons.dNuagesMoy !== null) details.push(`☁️ Δ moyen <b>${cons.dNuagesMoy}%</b>`);
+      if (cons.dVentMoy !== null) details.push(`💨 Δ <b>${cons.dVentMoy} km/h</b>`);
+      details.push(cons.nbDesaccordPluie > 0
+        ? `🌧️ Désaccord pluie : <b>${cons.nbDesaccordPluie}h</b>`
+        : `🌧️ Pluie : <b>accord</b>`);
+
+      const libelleFenetre = cons.estNuit ? 'cette nuit' : '12h';
+      const tipSat = cons.niveau === 'bad'
+        ? ` <span style="color:#fca5a5;">(vérifie le satellite Windy !)</span>`
+        : '';
+
+      bar.className = `consensus-bar conf-${cons.niveau}`;
+      bar.style.display = 'flex';
+      bar.innerHTML = `
+        <div class="consensus-infos">
+          <span><strong>${cons.verdict}</strong> AROME/ECMWF (${libelleFenetre})${tipSat}</span>
+          <span>${details.join(' · ')}</span>
+          <span style="color:#94a3b8;font-size:0.72rem;">ECMWF ${heureRecup}</span>
+        </div>
+        <div class="consensus-actions">${btnOverlay}${btnRefresh}</div>
+      `;
+    }
+
+    function basculerCourbeECMWF() {
+      afficherCourbeECMWF = !afficherCourbeECMWF;
+      localStorage.setItem('astro_ecmwf_overlay', afficherCourbeECMWF ? '1' : '0');
+      rendreBandeauConsensus();
+      if (typeof dernieresDonneesArome !== 'undefined' && dernieresDonneesArome) {
+        dessinerMeteogramme(dernieresDonneesArome);
+      }
+    }
+
+    function synchroniserECMWFPourSpot(lat, lon, forcer = false) {
+      const cle = cleSpotECMWF(lat, lon);
+      const cache = obtenirECMWFCache(cle);
+      const estFrais = cache && (Date.now() - cache.recupere_le < ECMWF_CACHE_TTL_MS);
+
+      if (cache && estFrais && !forcer) {
+        ecmwfErreurCourante = null;
+        rendreBandeauConsensus();
+        return;
+      }
+
+      if (ecmwfEnChargementCle === cle) return;
+      ecmwfEnChargementCle = cle;
+      ecmwfErreurCourante = null;
+      rendreBandeauConsensus();
+
+      recupererECMWFDepuisAPI(lat, lon)
+        .then(map => {
+          sauvegarderECMWFCache(cle, { map, recupere_le: Date.now() });
+          if (ecmwfEnChargementCle === cle) ecmwfEnChargementCle = null;
+          // Ignore la réponse si tu as changé de spot entre-temps
+          if (cle !== cleSpotECMWF(LATITUDE, LONGITUDE)) return;
+          if (typeof dernieresDonneesArome !== 'undefined' && dernieresDonneesArome) {
+            afficherDonneesArome(dernieresDonneesArome, true);
+          } else {
+            rendreBandeauConsensus();
+          }
+          const boxResume = document.getElementById('resume-ia-box');
+          if (boxResume && boxResume.style.display === 'block') {
+            genererResumeAstro();
+          }
+        })
+        .catch(err => {
+          if (ecmwfEnChargementCle === cle) ecmwfEnChargementCle = null;
+          if (cle !== cleSpotECMWF(LATITUDE, LONGITUDE)) return;
+          ecmwfErreurCourante = err.message || 'erreur réseau';
+          rendreBandeauConsensus();
+        });
+    }
+
     let dernieresDonneesArome = null;
 
     function dessinerMeteogramme(data) {
       const container = document.getElementById('meteogramme-container');
+      const legendeNuit = document.getElementById('meteogramme-legende-nuit');
       const canvas = document.getElementById('canvas-meteogramme');
       if (!data || !Array.isArray(data.previsions) || data.previsions.length === 0) {
         container.style.display = 'none';
+        if (legendeNuit) legendeNuit.style.display = 'none';
         return;
       }
 
       dernieresDonneesArome = data;
       const modeNuit = document.body.classList.contains('mode-nuit-astro');
       container.style.display = 'block';
+      if (legendeNuit) legendeNuit.style.display = 'flex';
+
+      const ecmwfMap = afficherCourbeECMWF ? obtenirECMWFMapCourante() : null;
 
       const labels = [];
       const timestampsMs = [];
@@ -903,8 +1275,10 @@
       const rosees = [];
       const vents = [];
       const nuages = [];
+      const nuagesEcmwf = [];
       const pluies = [];
       let aDesNuages = false;
+      let aNuagesEcmwf = false;
       let aDeLaPluie = false;
 
       data.previsions.forEach((p, idx) => {
@@ -930,6 +1304,18 @@
           nuages.push(null);
         }
 
+        if (ecmwfMap && p.date_heure_utc) {
+          const e = ecmwfMap[cleHeureUtc(p.date_heure_utc)];
+          if (e && e.nuages_total_pct !== null && e.nuages_total_pct !== undefined) {
+            aNuagesEcmwf = true;
+            nuagesEcmwf.push(e.nuages_total_pct);
+          } else {
+            nuagesEcmwf.push(null);
+          }
+        } else {
+          nuagesEcmwf.push(null);
+        }
+
         if (p.pluie_mm !== undefined && p.pluie_mm !== null) {
           if (p.pluie_mm > 0) aDeLaPluie = true;
           pluies.push(p.pluie_mm);
@@ -937,6 +1323,184 @@
           pluies.push(null);
         }
       });
+
+      // Pré-calcul des zones solaires (pas de 3 min) pour le spot actif
+      function zoneSoleil(altDeg) {
+        if (altDeg > 0) return 'jour';
+        if (altDeg > -6) return 'civil';
+        if (altDeg > -12) return 'nautique';
+        if (altDeg > -18) return 'astro';
+        return 'nuit';
+      }
+
+      const peutTracerNuit = (
+        typeof SunCalc !== 'undefined' &&
+        timestampsMs.length >= 2 &&
+        timestampsMs.every(v => typeof v === 'number' && !isNaN(v))
+      );
+
+      let segmentsNuit = [];
+      let reperesTwilight = [];
+      const tDebutGraph = peutTracerNuit ? timestampsMs[0] : 0;
+      const tFinGraph = peutTracerNuit ? timestampsMs[timestampsMs.length - 1] : 0;
+
+      if (peutTracerNuit) {
+        const pasMs = 3 * 60 * 1000;
+        let tPrev = tDebutGraph;
+        let altPrev = SunCalc.getPosition(new Date(tPrev), LATITUDE, LONGITUDE).altitude * (180 / Math.PI);
+        let zoneCourante = zoneSoleil(altPrev);
+        let segDebut = tPrev;
+
+        while (tPrev < tFinGraph) {
+          const tCurr = Math.min(tPrev + pasMs, tFinGraph);
+          const altCurr = SunCalc.getPosition(new Date(tCurr), LATITUDE, LONGITUDE).altitude * (180 / Math.PI);
+          const zCurr = zoneSoleil(altCurr);
+
+          [-12, -18].forEach(seuil => {
+            if ((altPrev > seuil && altCurr <= seuil) || (altPrev <= seuil && altCurr > seuil)) {
+              const denom = altCurr - altPrev;
+              const frac = denom !== 0 ? (seuil - altPrev) / denom : 0;
+              reperesTwilight.push({ tMs: tPrev + frac * (tCurr - tPrev), seuil });
+            }
+          });
+
+          if (zCurr !== zoneCourante) {
+            segmentsNuit.push({ zone: zoneCourante, tStart: segDebut, tEnd: tCurr });
+            zoneCourante = zCurr;
+            segDebut = tCurr;
+          }
+
+          tPrev = tCurr;
+          altPrev = altCurr;
+        }
+        segmentsNuit.push({ zone: zoneCourante, tStart: segDebut, tEnd: tFinGraph });
+      }
+
+      function timestampVersX(tMs, xScale) {
+        const n = timestampsMs.length;
+        if (tMs <= timestampsMs[0]) return xScale.getPixelForValue(0);
+        if (tMs >= timestampsMs[n - 1]) return xScale.getPixelForValue(n - 1);
+        for (let i = 0; i < n - 1; i++) {
+          const t0 = timestampsMs[i];
+          const t1 = timestampsMs[i + 1];
+          if (tMs >= t0 && tMs <= t1) {
+            const frac = (t1 - t0) > 0 ? (tMs - t0) / (t1 - t0) : 0;
+            const x0 = xScale.getPixelForValue(i);
+            const x1 = xScale.getPixelForValue(i + 1);
+            return x0 + (x1 - x0) * frac;
+          }
+        }
+        return xScale.getPixelForValue(0);
+      }
+
+      function formatHHMM(tMs) {
+        return new Date(tMs).toLocaleTimeString('fr-FR', {
+          timeZone: 'Indian/Reunion',
+          hour: '2-digit',
+          minute: '2-digit'
+        }).replace(':', 'h');
+      }
+
+      const pluginZonesNuit = {
+        id: 'zonesNuitAstro',
+        beforeDatasetsDraw(chart) {
+          if (!peutTracerNuit || !chart.chartArea) return;
+          const { ctx, chartArea: area, scales: { x: xScale } } = chart;
+
+          const couleurs = modeNuit
+            ? {
+                jour: 'rgba(220, 220, 220, 0.16)',
+                civil: 'rgba(180, 180, 180, 0.10)',
+                nautique: 'rgba(120, 120, 120, 0.04)',
+                astro: 'rgba(0, 0, 0, 0.40)',
+                nuit: 'rgba(0, 0, 0, 0.85)'
+              }
+            : {
+                jour: 'rgba(254, 243, 199, 0.08)',
+                civil: 'rgba(245, 158, 11, 0.16)',
+                nautique: 'rgba(59, 130, 246, 0.22)',
+                astro: 'rgba(99, 102, 241, 0.28)',
+                nuit: 'rgba(2, 6, 23, 0.68)'
+              };
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+          ctx.clip();
+
+          segmentsNuit.forEach(seg => {
+            const x1 = timestampVersX(seg.tStart, xScale);
+            const x2 = timestampVersX(seg.tEnd, xScale);
+            if (x2 <= x1) return;
+            ctx.fillStyle = couleurs[seg.zone] || 'transparent';
+            ctx.fillRect(x1, area.top, x2 - x1 + 0.5, area.bottom - area.top);
+          });
+
+          reperesTwilight.forEach(rep => {
+            const x = timestampVersX(rep.tMs, xScale);
+            ctx.beginPath();
+            ctx.setLineDash([3, 3]);
+            ctx.lineWidth = 1;
+            if (rep.seuil === -18) {
+              ctx.strokeStyle = modeNuit ? 'rgba(180, 180, 180, 0.55)' : 'rgba(165, 180, 252, 0.65)';
+            } else {
+              ctx.strokeStyle = modeNuit ? 'rgba(130, 130, 130, 0.40)' : 'rgba(96, 165, 250, 0.50)';
+            }
+            ctx.moveTo(x, area.top);
+            ctx.lineTo(x, area.bottom);
+            ctx.stroke();
+          });
+
+          ctx.restore();
+        },
+        afterDatasetsDraw(chart) {
+          if (!peutTracerNuit || !chart.chartArea) return;
+          const { ctx, chartArea: area, scales: { x: xScale } } = chart;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+          ctx.clip();
+          ctx.font = '600 9.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          segmentsNuit.forEach(seg => {
+            if (seg.zone !== 'nuit') return;
+            const xL = Math.max(area.left, timestampVersX(seg.tStart, xScale));
+            const xR = Math.min(area.right, timestampVersX(seg.tEnd, xScale));
+            const largeur = xR - xL;
+            if (largeur < 48) return;
+
+            const complet = (seg.tStart > tDebutGraph && seg.tEnd < tFinGraph);
+            const texteLong = complet
+              ? `Nuit noire ${formatHHMM(seg.tStart)}–${formatHHMM(seg.tEnd)}`
+              : 'Nuit noire';
+            const label = (ctx.measureText(texteLong).width + 10 <= largeur - 4)
+              ? texteLong
+              : 'Nuit noire';
+
+            const pillW = ctx.measureText(label).width + 10;
+            if (pillW > largeur - 2) return;
+
+            const pillH = 15;
+            const cx = (xL + xR) / 2;
+            const pillX = cx - pillW / 2;
+            const pillY = area.bottom - pillH - 4;
+
+            ctx.fillStyle = modeNuit ? 'rgba(0, 0, 0, 0.78)' : 'rgba(15, 23, 42, 0.80)';
+            ctx.strokeStyle = modeNuit ? 'rgba(140, 140, 140, 0.45)' : 'rgba(129, 140, 248, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.fillRect(pillX, pillY, pillW, pillH);
+            ctx.strokeRect(pillX, pillY, pillW, pillH);
+
+            ctx.fillStyle = modeNuit ? '#b8b8b8' : '#c7d2fe';
+            ctx.fillText(label, cx, pillY + pillH / 2 + 0.5);
+          });
+
+          ctx.restore();
+        }
+      };
 
       const pluginHeureActuelle = {
         id: 'ligneHeureActuelle',
@@ -1040,7 +1604,7 @@
       if (aDesNuages) {
         datasets.push({
           type: 'bar',
-          label: 'Nuages (%)',
+          label: 'Nuages AROME (%)',
           data: nuages,
           backgroundColor: modeNuit ? 'rgba(100, 100, 100, 0.22)' : 'rgba(148, 163, 184, 0.28)',
           borderColor: modeNuit ? 'rgba(120, 120, 120, 0.55)' : 'transparent',
@@ -1048,6 +1612,23 @@
           pointStyle: 'rect',
           yAxisID: 'yPct',
           borderRadius: 3
+        });
+      }
+
+      if (aNuagesEcmwf) {
+        datasets.push({
+          label: modeNuit ? '━· Nuages ECMWF (%)' : 'Nuages ECMWF (%)',
+          data: nuagesEcmwf,
+          borderColor: modeNuit ? '#d4d4d4' : '#a78bfa',
+          backgroundColor: 'transparent',
+          borderDash: modeNuit ? [10, 4, 2, 4] : [6, 3],
+          borderWidth: 1.9,
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          pointStyle: 'line',
+          spanGaps: true,
+          tension: 0.25,
+          yAxisID: 'yPct'
         });
       }
 
@@ -1072,7 +1653,7 @@
       graphiqueMeteogramme = new Chart(canvas, {
         type: 'line',
         data: { labels, datasets },
-        plugins: [pluginHeureActuelle],
+        plugins: [pluginZonesNuit, pluginHeureActuelle],
         options: {
           responsive: true,
           maintainAspectRatio: false,
@@ -1091,7 +1672,20 @@
               titleColor: '#38bdf8',
               bodyColor: '#f8fafc',
               borderColor: '#475569',
-              borderWidth: 1
+              borderWidth: 1,
+              callbacks: {
+                afterTitle(items) {
+                  if (!items.length || typeof SunCalc === 'undefined') return '';
+                  const tMs = timestampsMs[items[0].dataIndex];
+                  if (tMs === null || tMs === undefined) return '';
+                  const alt = SunCalc.getPosition(new Date(tMs), LATITUDE, LONGITUDE).altitude * (180 / Math.PI);
+                  if (alt > 0) return '☀️ Jour';
+                  if (alt > -6) return '🌇 Crépuscule civil (0° à -6°)';
+                  if (alt > -12) return '🌆 Crépuscule nautique (-6° à -12°)';
+                  if (alt > -18) return '🌌 Crépuscule astronomique (-12° à -18°)';
+                  return '🌑 Nuit noire (< -18°)';
+                }
+              }
             }
           },
           scales: {
@@ -1114,7 +1708,7 @@
               ticks: { color: modeNuit ? '#888888' : '#86efac', font: { size: 10 } },
               grid: { drawOnChartArea: false }
             },
-            ...(aDesNuages ? {
+            ...((aDesNuages || aNuagesEcmwf) ? {
               yPct: {
                 type: 'linear',
                 position: 'right',
@@ -1139,9 +1733,11 @@
       });
     }
 
-    function afficherDonneesArome(data) {
+    function afficherDonneesArome(data, skipEcmwf = false) {
       const metaEl = document.getElementById('arome-meta');
       const trackEl = document.getElementById('arome-track');
+      const ancienWrap = document.getElementById('arome-table-wrap');
+      const scrollSauve = (skipEcmwf && ancienWrap) ? ancienWrap.scrollLeft : null;
       trackEl.innerHTML = '';
 
       if (!data || !Array.isArray(data.previsions) || data.previsions.length === 0) {
@@ -1156,11 +1752,13 @@
 
       dessinerMeteogramme(data);
 
+      const ecmwfMap = obtenirECMWFMapCourante();
       const prevs = data.previsions;
       const aDetailNuages = prevs.some(p => p.nuages_bas_pct !== undefined || p.nuages_moy_pct !== undefined || p.nuages_hauts_pct !== undefined);
       const aPluie = prevs.some(p => p.pluie_mm !== undefined && p.pluie_mm !== null);
       const aDir = prevs.some(p => p.vent_dir !== undefined && p.vent_dir !== null);
       const aRaf = prevs.some(p => p.rafales_kmh !== undefined && p.rafales_kmh !== null);
+      const aEcmwf = !!(ecmwfMap && prevs.some(p => p.date_heure_utc && ecmwfMap[cleHeureUtc(p.date_heure_utc)]));
 
       // Recherche de la colonne correspondant à l'heure actuelle
       const maintenantMs = Date.now();
@@ -1180,7 +1778,7 @@
       let headCells = `<th class="sticky-col">Paramètre</th>`;
       prevs.forEach((p, idx) => {
         const isAlert = (p.ecart_rosee_c !== undefined && p.ecart_rosee_c !== null && p.ecart_rosee_c < 2.0);
-        const isNow = (idx === indexHeureActuelle && diffMin < 3600000); // Moins d'1h d'écart
+        const isNow = (idx === indexHeureActuelle && diffMin < 3600000);
         let labelHeure = `+${p.echeance_index ?? idx}h`;
         if (p.date_heure_utc) {
           const dt = new Date(p.date_heure_utc);
@@ -1199,7 +1797,6 @@
       rows += `<tr><td class="sticky-col">💧 Humidité</td>${prevs.map(p => `<td>${p.humidite_pct ?? '--'}%</td>`).join('')}</tr>`;
       rows += `<tr><td class="sticky-col">🫧 Point de rosée</td>${prevs.map(p => `<td>${p.point_rosee_c ?? '--'}°C</td>`).join('')}</tr>`;
 
-      // Ligne Écart buée avec alerte rouge si < 2°C
       rows += `<tr><td class="sticky-col">⚠️ Écart buée (T - Td)</td>${prevs.map(p => {
         const e = p.ecart_rosee_c;
         if (e === undefined || e === null) return `<td>--</td>`;
@@ -1218,7 +1815,23 @@
       if (aRaf) {
         rows += `<tr><td class="sticky-col">🌬️ Rafales</td>${prevs.map(p => `<td>${p.rafales_kmh !== undefined && p.rafales_kmh !== null ? p.rafales_kmh + ' km/h' : '--'}</td>`).join('')}</tr>`;
       }
-      rows += `<tr><td class="sticky-col">☁️ Nuages totaux</td>${prevs.map(p => `<td>${p.nuages_total_pct !== undefined && p.nuages_total_pct !== null ? p.nuages_total_pct + '%' : '--'}</td>`).join('')}</tr>`;
+      rows += `<tr><td class="sticky-col">☁️ Nuages AROME</td>${prevs.map(p => `<td>${p.nuages_total_pct !== undefined && p.nuages_total_pct !== null ? p.nuages_total_pct + '%' : '--'}</td>`).join('')}</tr>`;
+
+      if (aEcmwf) {
+        rows += `<tr><td class="sticky-col">☁️ Nuages ECMWF</td>${prevs.map(p => {
+          const e = p.date_heure_utc ? ecmwfMap[cleHeureUtc(p.date_heure_utc)] : null;
+          if (!e || e.nuages_total_pct === null) return `<td>--</td>`;
+          const val = Math.round(e.nuages_total_pct);
+          const diff = (p.nuages_total_pct !== null && p.nuages_total_pct !== undefined)
+            ? Math.round(val - p.nuages_total_pct) : null;
+          const absDiff = diff !== null ? Math.abs(diff) : 0;
+          const cls = absDiff > 40 ? 'cell-conf-bad' : (absDiff > 20 ? 'cell-conf-warn' : '');
+          const deltaTxt = (diff !== null && absDiff >= 10)
+            ? `<div class="arome-sub">${diff > 0 ? '+' : ''}${diff}%</div>` : '';
+          return `<td class="${cls}">${val}%${deltaTxt}</td>`;
+        }).join('')}</tr>`;
+      }
+
       if (aDetailNuages) {
         rows += `<tr><td class="sticky-col">☁️ Nuages bas</td>${prevs.map(p => `<td>${p.nuages_bas_pct !== undefined && p.nuages_bas_pct !== null ? p.nuages_bas_pct + '%' : '--'}</td>`).join('')}</tr>`;
         rows += `<tr><td class="sticky-col">🌥️ Nuages moyens</td>${prevs.map(p => `<td>${p.nuages_moy_pct !== undefined && p.nuages_moy_pct !== null ? p.nuages_moy_pct + '%' : '--'}</td>`).join('')}</tr>`;
@@ -1231,6 +1844,14 @@
           return `<td class="${val > 0 ? 'cell-rain' : ''}">${val} mm</td>`;
         }).join('')}</tr>`;
       }
+      if (aEcmwf) {
+        rows += `<tr><td class="sticky-col">🤝 Confiance (2 mod.)</td>${prevs.map(p => {
+          const e = p.date_heure_utc ? ecmwfMap[cleHeureUtc(p.date_heure_utc)] : null;
+          const ev = evaluerAccordHeure(p, e);
+          if (!ev) return `<td>--</td>`;
+          return `<td class="cell-conf-${ev.niveau}">${ev.symbole} ${ev.label}</td>`;
+        }).join('')}</tr>`;
+      }
 
       trackEl.innerHTML = `
         <div class="arome-table-wrap" id="arome-table-wrap">
@@ -1241,14 +1862,23 @@
         </div>
       `;
 
-      // Défilement automatique vers la colonne de l'heure actuelle
       const wrap = document.getElementById('arome-table-wrap');
-      const colNow = document.getElementById('col-heure-actuelle');
-      if (wrap && colNow) {
-        const stickyCol = wrap.querySelector('.sticky-col');
-        const largeurSticky = stickyCol ? stickyCol.offsetWidth : 145;
-        // On place la colonne actuelle juste à droite de la colonne figée (avec un petit décalage de confort)
-        wrap.scrollLeft = Math.max(0, colNow.offsetLeft - largeurSticky - 10);
+      if (wrap) {
+        if (scrollSauve !== null) {
+          wrap.scrollLeft = scrollSauve;
+        } else {
+          const colNow = document.getElementById('col-heure-actuelle');
+          if (colNow) {
+            const stickyCol = wrap.querySelector('.sticky-col');
+            const largeurSticky = stickyCol ? stickyCol.offsetWidth : 145;
+            wrap.scrollLeft = Math.max(0, colNow.offsetLeft - largeurSticky - 10);
+          }
+        }
+      }
+
+      rendreBandeauConsensus();
+      if (!skipEcmwf) {
+        synchroniserECMWFPourSpot(LATITUDE, LONGITUDE);
       }
     }
 
@@ -1574,10 +2204,8 @@
 
       const data = extrairePrevisionsPourSpot(grilleAromeGlobale, LATITUDE, LONGITUDE);
       const maintenantMs = Date.now();
-      // Marge de 30 min pour garder l'heure en cours sans remonter dans le passé
       const seuilMs = maintenantMs - 30 * 60 * 1000;
 
-      // Ne garde que les prévisions à venir à partir de maintenant
       const prevsFutures = (data.previsions || []).filter(p => {
         if (!p.date_heure_utc) return true;
         return new Date(p.date_heure_utc).getTime() >= seuilMs;
@@ -1589,7 +2217,6 @@
         return;
       }
 
-      // On analyse en priorité les heures de nuit à venir (19h -> 05h heure Réunion)
       let heuresNuit = prevsFutures.filter(p => {
         if (!p.date_heure_utc) return false;
         const h = parseInt(new Date(p.date_heure_utc).toLocaleTimeString('fr-FR', {
@@ -1600,7 +2227,6 @@
         return h >= 19 || h <= 5;
       });
 
-      // Si le reste du run ne couvre pas la nuit, on analyse les 12 prochaines heures dispo
       const cible = heuresNuit.length > 0 ? heuresNuit : prevsFutures.slice(0, 12);
       if (cible.length === 0) return;
 
@@ -1610,7 +2236,6 @@
         hour: '2-digit'
       }).replace(':', 'h');
 
-      // Regroupe des heures consécutives en créneaux lisibles (ex: "20h–23h, 02h–04h")
       function regrouperCreneaux(listePrevs) {
         if (!listePrevs.length) return '';
         const plages = [];
@@ -1647,7 +2272,6 @@
       const rafMax = rafales.length ? Math.max(...rafales) : 0;
       const pluieMax = pluies.length ? Math.max(...pluies) : 0;
 
-      // Créneaux spécifiques
       const creneauxDegages = cible.filter(p => p.nuages_total_pct != null && p.nuages_total_pct <= 30 && (!p.pluie_mm || p.pluie_mm === 0));
       const creneauxPluie = cible.filter(p => p.pluie_mm != null && p.pluie_mm > 0);
       const picRafaleObj = cible.reduce((max, p) => ((p.rafales_kmh ?? -1) > (max?.rafales_kmh ?? -1) ? p : max), null);
@@ -1657,7 +2281,6 @@
         ? listeSpots[indexSpotActif].nom
         : 'ce spot';
 
-      // Verdict global
       let verdict = "🟢 <b>Sortie astro favorable</b>";
       if (pluieMax > 0.2 || (nMoy !== null && nMoy > 70 && creneauxDegages.length === 0)) {
         verdict = "🔴 <b>Conditions défavorables</b>";
@@ -1698,6 +2321,19 @@
         phrases.push(`⚠️ <b>Alerte buée</b> : écart &lt; 2°C dès <b>${formatH(heureBuee.date_heure_utc)}</b>, prévois les résistances chauffantes.`);
       } else {
         phrases.push("Pas de risque majeur de buée.");
+      }
+
+      const cons = typeof calculerConsensusPeriode === 'function'
+        ? calculerConsensusPeriode(data.previsions) : null;
+      if (cons) {
+        const pts = [];
+        if (cons.dNuagesMoy !== null) pts.push(`écart nuages moy. <b>${cons.dNuagesMoy}%</b>`);
+        if (cons.dVentMoy !== null) pts.push(`écart vent <b>${cons.dVentMoy} km/h</b>`);
+        if (cons.nbDesaccordPluie > 0) pts.push(`<b>${cons.nbDesaccordPluie}h</b> de désaccord pluie`);
+        const conseil = cons.niveau === 'bad'
+          ? ' — privilégie le satellite en direct sur Windy avant de partir.'
+          : (cons.niveau === 'warn' ? ' — garde un œil sur le satellite.' : '.');
+        phrases.push(`🤝 <b>Confiance AROME / ECMWF</b> : ${cons.verdict}${pts.length ? ` (${pts.join(', ')})` : ''}${conseil}`);
       }
 
       const titrePeriode = `Bilan à venir (${debutPeriode}–${finPeriode})`;
